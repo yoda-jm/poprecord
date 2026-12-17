@@ -1147,7 +1147,7 @@ details.card[open] summary {
   gap: 0.9rem;
 }
 .tuto {
-  scroll-margin-top: 1rem;
+  scroll-margin-top: 4.5rem; /* below the sticky top bar */
   margin: 0;
 }
 .tuto.ready {
