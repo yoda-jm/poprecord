@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError, type Me } from "../api";
+import { Login, NamePicker } from "./Login";
+import { Projects } from "./Projects";
+import { Studio } from "./Studio";
+import { Settings } from "./Settings";
+import { Admin } from "./Admin";
+import { Lab } from "./Lab";
+
+function useHash(): string {
+  const [h, setH] = useState(location.hash);
+  useEffect(() => {
+    const f = () => setH(location.hash);
+    window.addEventListener("hashchange", f);
+    return () => window.removeEventListener("hashchange", f);
+  }, []);
+  return h;
+}
+
+export function App() {
+  const [me, setMe] = useState<Me | null | "out">(null);
+  const [error, setError] = useState("");
+  const hash = useHash();
+  const refresh = useCallback(async () => {
+    try {
+      setMe(await api.me());
+      setError("");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setMe("out");
+      else setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  if (error)
+    return (
+      <div className="screen center">
+        <div className="card error">{error}</div>
+        <button className="btn" onClick={() => void refresh()}>
+          Réessayer
+        </button>
+      </div>
+    );
+  const labPath =
+    location.pathname.replace(/\/$/, "") === "/debug/logicx" || hash.startsWith("#/debug/logicx");
+  if (labPath)
+    return (
+      <div className="app">
+        <main>
+          <Lab />
+        </main>
+      </div>
+    );
+  if (me === null) return <div className="screen center">Chargement…</div>;
+  if (me === "out") return <Login onDone={refresh} />;
+  const lab =
+    location.pathname.replace(/\/$/, "") === "/debug/logicx" || hash.startsWith("#/debug/logicx");
+  if (!me.singer && !hash.startsWith("#/admin") && !lab)
+    return <NamePicker me={me} onDone={refresh} />;
+
+  const m = /^#\/p\/([A-Za-z0-9_-]+)/.exec(hash);
+  let body;
+  if (lab) body = me.admin ? <Lab /> : <Admin me={me} onChange={refresh} />;
+  else if (m) body = <Studio key={m[1]} projectId={m[1]!} me={me} />;
+  else if (hash.startsWith("#/reglages")) body = <Settings />;
+  else if (hash.startsWith("#/admin")) body = <Admin me={me} onChange={refresh} />;
+  else body = <Projects me={me} />;
+
+  return (
+    <div className="app">
+      <header className="app-head">
+        <a className="brand" href="#/">
+          PopRecord
+        </a>
+        <nav>
+          <a href="#/reglages" aria-current={hash.startsWith("#/reglages") ? "page" : undefined}>
+            🎙 Micro
+          </a>
+          {(me.admin || me.singer?.admin) && (
+            <a href="#/admin" aria-current={hash.startsWith("#/admin") ? "page" : undefined}>
+              ⚙ Admin
+            </a>
+          )}
+          <button
+            className="who"
+            title="Changer de nom"
+            onClick={async () => {
+              await api.forgetSinger();
+              await refresh();
+            }}
+          >
+            {me.singer ? me.singer.name : "?"} ▾
+          </button>
+        </nav>
+      </header>
+      <main>{body}</main>
+    </div>
+  );
+}

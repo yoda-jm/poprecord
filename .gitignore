@@ -1,0 +1,44 @@
+# ------------------------------------------------------------------
+# Repository rule: no audio, no video, no identifying information
+# (people's names, personal paths, domains, IPs, e-mails, song titles).
+# Projects, takes and mixes live in the server's data folder.
+# ------------------------------------------------------------------
+
+# Local configuration (server access, passwords, API token)
+.env
+.env.*
+!.env.example
+
+# Local data (dev server, mixer work folders)
+/data/
+/work/
+
+# Media
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.webm
+*.mp4
+*.mov
+*.zip
+
+# Node / build
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

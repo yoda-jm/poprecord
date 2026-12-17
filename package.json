@@ -1,0 +1,27 @@
+{
+  "name": "poprecord",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "server": "node --disable-warning=ExperimentalWarning apps/server/src/main.ts",
+    "build": "npm run typecheck && npm run build -w @poprecord/web",
+    "typecheck": "tsc -p apps/server && tsc -p apps/web",
+    "test": "node --disable-warning=ExperimentalWarning --test apps/server/test/*.test.ts",
+    "deploy:vibe": "node --disable-warning=ExperimentalWarning scripts/deploy-vibe.ts",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "prettier": "^3.9.10",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@poprecord/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "description": "PopRecord server: accounts-free group access, projects, takes, validated versions, main mixes. No dependencies (Node >= 24: type stripping, node:sqlite)."
+}

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test micro · PopRecord</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        max-width: 560px;
+        margin: 40px auto;
+        padding: 0 18px;
+        line-height: 1.5;
+        text-align: center;
+      }
+      h1 {
+        font-size: 1.5rem;
+      }
+      ol {
+        text-align: left;
+        display: inline-block;
+        margin: 0 0 18px;
+      }
+      #go {
+        font: inherit;
+        font-size: 1.25rem;
+        padding: 14px 28px;
+        border-radius: 12px;
+        border: 0;
+        background: #d33;
+        color: #fff;
+        cursor: pointer;
+      }
+      #go:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #say {
+        font-size: 1.6rem;
+        font-weight: 600;
+        min-height: 2.2em;
+        margin: 22px 0 6px;
+      }
+      #sub {
+        font-size: 1.05rem;
+        opacity: 0.75;
+        min-height: 1.5em;
+      }
+      #meter {
+        height: 14px;
+        background: #8883;
+        border-radius: 7px;
+        overflow: hidden;
+        margin: 18px 0;
+        display: none;
+      }
+      #meter > div {
+        height: 100%;
+        width: 0;
+        background: #3a3;
+        transition: width 0.08s;
+      }
+      #err {
+        color: #c33;
+        font-weight: 600;
+        font-size: 1.1rem;
+      }
+      .ok {
+        color: #2a8a3a;
+      }
+      details {
+        margin-top: 40px;
+        text-align: left;
+        opacity: 0.7;
+        font-size: 0.85rem;
+      }
+      pre {
+        white-space: pre-wrap;
+        font-size: 0.78rem;
+      }
+    </style>
+    <script src="/test-micro.js" defer></script>
+  </head>
+  <body>
+    <h1>Test du micro</h1>
+    <ol>
+      <li>Branche ton micro et ton casque comme pour enregistrer.</li>
+      <li>Clique sur le bouton, autorise le micro.</li>
+      <li>Suis ce qui s'affiche (moins d'une minute).</li>
+    </ol>
+    <div><button id="go">Démarrer le test</button></div>
+    <div id="err"></div>
+    <div id="say"></div>
+    <div id="sub"></div>
+    <div id="meter"><div></div></div>
+    <details>
+      <summary>Détails techniques</summary>
+      <pre id="report"></pre>
+    </details>
+  </body>
+</html>
