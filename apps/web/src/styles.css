@@ -1128,19 +1128,97 @@ details.card[open] summary {
   margin-bottom: 8px;
 }
 
-/* /tutos */
-.tutos .tuto video {
+/* /tutos: the tutorial videos */
+.screen.tutos {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.tutos-intro {
+  font-size: 1.05rem;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.tutos-part {
+  margin-top: 1.6rem;
+}
+.tutos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.9rem;
+}
+.tuto {
+  scroll-margin-top: 1rem;
+  margin: 0;
+}
+.tuto.ready {
+  grid-column: 1 / -1;
+}
+.tuto.soon {
+  opacity: 0.55;
+}
+.tuto:target {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+.tuto-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+.tuto-n {
+  flex: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--pink);
+  color: #fff;
+}
+.tuto.soon .tuto-n {
+  background: var(--muted);
+}
+.tuto-title {
+  flex: 1;
+  min-width: 0;
+}
+.tuto-title h3 {
+  margin: 0.15rem 0 0.2rem;
+  font-size: 1.02rem;
+}
+.tuto-goal {
+  margin: 0;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.tuto-meta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.tuto video {
   width: 100%;
+  aspect-ratio: 16 / 9;
   border-radius: 10px;
   background: #000;
   display: block;
-  margin: 0.5rem 0;
+  margin-top: 0.7rem;
 }
-.tutos .tuto-soon {
-  margin: 0;
-  padding-left: 1.6rem;
-  line-height: 1.7;
-}
-.screen.narrow.tutos {
-  max-width: 980px;
+@media (max-width: 560px) {
+  .tutos-grid {
+    grid-template-columns: 1fr;
+  }
+  .tuto-head {
+    flex-wrap: wrap;
+  }
+  .tuto-meta {
+    flex-direction: row;
+    align-items: center;
+  }
 }
