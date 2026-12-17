@@ -16,10 +16,22 @@
  * POPRECORD_VIBE_DOMAIN (apps domain), POPRECORD_VIBE_NAME (default poprecord);
  * POPRECORD_GROUP_PASSWORD, POPRECORD_ADMIN_PASSWORD, POPRECORD_API_TOKEN (generated and
  * appended to .env when missing).
+ * Admin links by e-mail (optional): POPRECORD_ADMIN_EMAILS ("Name=address,Name=address"; Name =
+ * the admin's name in the app, may be left out), POPRECORD_MAIL_HOST (SMTP relay), POPRECORD_MAIL_PORT
+ * (25), POPRECORD_MAIL_FROM (sender address), POPRECORD_MAIL_FROM_NAME, POPRECORD_MAIL_USER/_PASS.
  */
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { hashPassword, sha256 } from "../apps/server/src/auth.ts";
@@ -35,17 +47,38 @@ function loadEnv(): Record<string, string> {
       const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
       if (m) out[m[1]!] = m[2]!.replace(/^["']|["']$/g, "");
     }
-  return { ...out, ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith("POPRECORD_")) as [string, string][]) };
+  return {
+    ...out,
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => k.startsWith("POPRECORD_")) as [string, string][],
+    ),
+  };
 }
 function run(cmd: string, a: string[], opts: { input?: string; quiet?: boolean } = {}): string {
-  const r = spawnSync(cmd, a, { cwd: ROOT, input: opts.input, encoding: "utf8", stdio: [opts.input ? "pipe" : "inherit", "pipe", "inherit"] });
+  const r = spawnSync(cmd, a, {
+    cwd: ROOT,
+    input: opts.input,
+    encoding: "utf8",
+    stdio: [opts.input ? "pipe" : "inherit", "pipe", "inherit"],
+  });
   if (r.status !== 0) throw new Error(`${cmd} ${a.join(" ")} exited with ${r.status}`);
   if (!opts.quiet && r.stdout.trim()) console.log(r.stdout.trim());
   return r.stdout;
 }
 const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 const step = (s: string) => console.log(`\n== ${s}`);
-const WORDS = ["chorale", "refrain", "harmonie", "tempo", "melodie", "unisson", "canon", "soprano", "basse", "tenor"];
+const WORDS = [
+  "chorale",
+  "refrain",
+  "harmonie",
+  "tempo",
+  "melodie",
+  "unisson",
+  "canon",
+  "soprano",
+  "basse",
+  "tenor",
+];
 
 function main(): void {
   const env = loadEnv();
@@ -53,10 +86,15 @@ function main(): void {
   const root = env.POPRECORD_VIBE_ROOT;
   const domain = env.POPRECORD_VIBE_DOMAIN;
   const name = env.POPRECORD_VIBE_NAME || "poprecord";
-  if (!host || !root || !domain) throw new Error("Set POPRECORD_VIBE_HOST, POPRECORD_VIBE_ROOT and POPRECORD_VIBE_DOMAIN in .env");
-  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)) throw new Error(`Invalid POPRECORD_VIBE_NAME: ${name}`);
+  if (!host || !root || !domain)
+    throw new Error(
+      "Set POPRECORD_VIBE_HOST, POPRECORD_VIBE_ROOT and POPRECORD_VIBE_DOMAIN in .env",
+    );
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name))
+    throw new Error(`Invalid POPRECORD_VIBE_NAME: ${name}`);
   const fqdn = `${name}.${domain}`;
-  const ssh = (cmd: string, input?: string) => run("ssh", ["-o", "BatchMode=yes", host, cmd], { input, quiet: true }).trim();
+  const ssh = (cmd: string, input?: string) =>
+    run("ssh", ["-o", "BatchMode=yes", host, cmd], { input, quiet: true }).trim();
 
   step("Secrets");
   const add: string[] = [];
@@ -89,10 +127,25 @@ function main(): void {
     cpSync(join(ROOT, "deploy", "Dockerfile"), join(ctx, "Dockerfile"));
     cpSync(join(ROOT, "deploy", "dockerignore"), join(ctx, ".dockerignore"));
     cpSync(join(ROOT, "apps", "server", "src"), join(ctx, "server"), { recursive: true });
-    cpSync(join(ROOT, "apps", "web", "dist"), join(ctx, "web"), { recursive: true, filter: (s) => !s.endsWith(".map") });
+    cpSync(join(ROOT, "apps", "web", "dist"), join(ctx, "web"), {
+      recursive: true,
+      filter: (s) => !s.endsWith(".map"),
+    });
     writeFileSync(
       join(ctx, ".deploy.json"),
-      JSON.stringify({ name, subdomain: name, type: "dockerfile", dir: ".", port: 8080, public: true, data: "/app/data" }, null, 2) + "\n",
+      JSON.stringify(
+        {
+          name,
+          subdomain: name,
+          type: "dockerfile",
+          dir: ".",
+          port: 8080,
+          public: true,
+          data: "/app/data",
+        },
+        null,
+        2,
+      ) + "\n",
     );
     writeFileSync(
       join(ctx, "README.md"),
@@ -100,7 +153,13 @@ function main(): void {
     );
     console.log(readdirSync(ctx).join(" "));
     ssh(`mkdir -p ${q(join(root, "workspace", name))}`);
-    run("rsync", ["-a", "--delete", "--chmod=D755,F644", `${ctx}/`, `${host}:${join(root, "workspace", name)}/`]);
+    run("rsync", [
+      "-a",
+      "--delete",
+      "--chmod=D755,F644",
+      `${ctx}/`,
+      `${host}:${join(root, "workspace", name)}/`,
+    ]);
     ssh(`chown -R 1000:1000 ${q(join(root, "workspace", name))}`);
   } finally {
     rmSync(ctx, { recursive: true, force: true });
@@ -113,6 +172,31 @@ function main(): void {
       groupPassword: hashPassword(env.POPRECORD_GROUP_PASSWORD),
       adminPassword: hashPassword(env.POPRECORD_ADMIN_PASSWORD),
       apiToken: sha256(env.POPRECORD_API_TOKEN),
+      publicUrl: env.POPRECORD_URL || `https://${fqdn}`,
+      ...(env.POPRECORD_ADMIN_EMAILS
+        ? {
+            admins: env.POPRECORD_ADMIN_EMAILS.split(",")
+              .map((x) => x.trim())
+              .filter(Boolean)
+              .map((x) => {
+                const [a, b] = x.includes("=") ? x.split("=") : ["", x];
+                return a!.trim() ? { singer: a!.trim(), email: b!.trim() } : { email: b!.trim() };
+              }),
+          }
+        : {}),
+      ...(env.POPRECORD_MAIL_HOST && env.POPRECORD_MAIL_FROM
+        ? {
+            mail: {
+              host: env.POPRECORD_MAIL_HOST,
+              port: Number(env.POPRECORD_MAIL_PORT || 25),
+              from: env.POPRECORD_MAIL_FROM,
+              ...(env.POPRECORD_MAIL_FROM_NAME ? { fromName: env.POPRECORD_MAIL_FROM_NAME } : {}),
+              ...(env.POPRECORD_MAIL_USER
+                ? { user: env.POPRECORD_MAIL_USER, pass: env.POPRECORD_MAIL_PASS }
+                : {}),
+            },
+          }
+        : {}),
     },
     null,
     2,
@@ -124,7 +208,13 @@ function main(): void {
   console.log(`${data}/config.json`);
 
   step("Publish");
-  const viaUnit = spawnSync("ssh", ["-o", "BatchMode=yes", host, "systemctl cat vibe-publish.service >/dev/null 2>&1"]).status === 0;
+  const viaUnit =
+    spawnSync("ssh", [
+      "-o",
+      "BatchMode=yes",
+      host,
+      "systemctl cat vibe-publish.service >/dev/null 2>&1",
+    ]).status === 0;
   run("ssh", [
     "-o",
     "BatchMode=yes",
@@ -139,12 +229,16 @@ function main(): void {
   if (args.includes("--no-verify")) return;
   step("Verify");
   const curl = (path: string, insecure = true) =>
-    spawnSync("ssh", [
-      "-o",
-      "BatchMode=yes",
-      host,
-      `curl -s ${insecure ? "-k" : ""} -o /dev/null -w '%{http_code}' --max-time 10 --resolve ${q(`${fqdn}:443:127.0.0.1`)} ${q(`https://${fqdn}${path}`)}`,
-    ], { encoding: "utf8" }).stdout.trim();
+    spawnSync(
+      "ssh",
+      [
+        "-o",
+        "BatchMode=yes",
+        host,
+        `curl -s ${insecure ? "-k" : ""} -o /dev/null -w '%{http_code}' --max-time 10 --resolve ${q(`${fqdn}:443:127.0.0.1`)} ${q(`https://${fqdn}${path}`)}`,
+      ],
+      { encoding: "utf8" },
+    ).stdout.trim();
   let code = "";
   for (let i = 0; i < 40 && code !== "200"; i++) {
     code = curl("/healthz");
@@ -158,7 +252,11 @@ function main(): void {
     tls = curl("/healthz", false);
     if (tls !== "200") spawnSync("sleep", ["4"]);
   }
-  console.log(tls === "200" ? "TLS certificate: valid" : "TLS certificate: not valid yet (issuance can take a minute)");
+  console.log(
+    tls === "200"
+      ? "TLS certificate: valid"
+      : "TLS certificate: not valid yet (issuance can take a minute)",
+  );
   console.log(`\nDone: https://${fqdn}`);
 }
 

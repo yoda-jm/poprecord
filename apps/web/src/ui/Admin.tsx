@@ -2,15 +2,23 @@ import { PasswordInput } from "./PasswordInput";
 import { useEffect, useState } from "react";
 import { api, type Me, type ProjectCard, type ProjectFull, type Singer } from "../api";
 import { fgFor } from "./Studio";
+import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
 /** Admin: raise the session, singers, everyone's work in progress per song. */
 export function Admin({ me, onChange }: { me: Me; onChange: () => void }) {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
+  const magic = useMagicLink();
   if (!me.admin)
     return (
       <div className="screen narrow">
         <h1>Admin</h1>
+        {magic && (
+          <div className="card form">
+            <AdminLinkAsk singerId={me.singer?.admin ? me.singer.id : undefined} />
+          </div>
+        )}
+        {magic && <p className="muted small">Ou avec le mot de passe admin :</p>}
         <form
           className="card form"
           onSubmit={async (e) => {

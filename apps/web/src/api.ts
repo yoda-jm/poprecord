@@ -67,6 +67,10 @@ export interface Take {
   latencyMs: number | null;
   label: string;
   createdAt: number;
+  /** who sent it, when not the track's singer (an admin importing a corrected take) */
+  addedBy: string | null;
+  /** the take it was made from (a corrected bounce of that take) */
+  parent: string | null;
   url: string;
 }
 export interface Version {
@@ -180,6 +184,11 @@ export const api = {
   login: (password: string) => call<{ admin: boolean }>("POST", "/api/login", { password }),
   logout: () => call("POST", "/api/logout"),
   admin: (password: string) => call("POST", "/api/admin", { password }),
+  authOptions: () => call<{ magicLink: boolean }>("GET", "/api/auth"),
+  /** an admin link by e-mail: to the address of this admin name, or to this address if it is an admin's */
+  adminLink: (b: { singerId?: string; email?: string }) =>
+    call<{ ok: true; sentTo: string | null }>("POST", "/api/admin/link", b),
+  redeemAdminLink: (token: string) => call("POST", "/api/admin/link/redeem", { token }),
   singers: () => call<{ singers: Singer[] }>("GET", "/api/singers"),
   pickSinger: (b: { id?: string; name?: string; password?: string }) =>
     call<{ singer: Singer }>("POST", "/api/me/singer", b),
@@ -203,13 +212,21 @@ export const api = {
   addTake: (
     trackId: string,
     wav: Blob,
-    q: { startFrame: number; latencyMs?: number; source: string; label?: string; capture?: string },
+    q: {
+      startFrame: number;
+      latencyMs?: number;
+      source: string;
+      label?: string;
+      capture?: string;
+      from?: string;
+    },
     onProgress?: (f: number) => void,
   ) => {
     const p = new URLSearchParams({ startFrame: String(q.startFrame), source: q.source });
     if (q.capture) p.set("capture", q.capture);
     if (q.latencyMs !== undefined) p.set("latencyMs", q.latencyMs.toFixed(1));
     if (q.label) p.set("label", q.label);
+    if (q.from) p.set("from", q.from);
     return upload<{ take: Take }>(`/api/tracks/${trackId}/takes?${p}`, wav, onProgress);
   },
   /** validate the comp as it is: the server renders it from the takes (nothing big to upload) */

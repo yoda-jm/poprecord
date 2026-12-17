@@ -1112,3 +1112,18 @@ form.row input[type="color"] {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+/* admin link by e-mail */
+.admin-link,
+.admin-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-choice details summary,
+details.card summary {
+  cursor: pointer;
+}
+details.card[open] summary {
+  margin-bottom: 8px;
+}

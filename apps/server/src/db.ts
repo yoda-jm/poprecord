@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS mixes(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL, n INTEGER NOT NULL, file TEXT NOT NULL,
   frames INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '', versions TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS magic_links(
+  token TEXT PRIMARY KEY, email TEXT NOT NULL, singer_id TEXT, created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL, used_at INTEGER);
 CREATE INDEX IF NOT EXISTS i_tracks ON tracks(project_id);
 CREATE INDEX IF NOT EXISTS i_takes ON takes(track_id);
 CREATE INDEX IF NOT EXISTS i_versions ON versions(track_id);
@@ -82,6 +85,12 @@ export class Store {
     // what the browser said it applied to the mic + digital-silence check, per recorded take (diagnosis)
     if (!has("takes", "capture"))
       this.db.exec("ALTER TABLE takes ADD COLUMN capture TEXT NOT NULL DEFAULT ''");
+    // who sent a take when it is not the track's singer (an admin importing a corrected take), and
+    // the take it was made from (a corrected bounce of take N)
+    if (!has("takes", "added_by"))
+      this.db.exec("ALTER TABLE takes ADD COLUMN added_by TEXT NOT NULL DEFAULT ''");
+    if (!has("takes", "parent"))
+      this.db.exec("ALTER TABLE takes ADD COLUMN parent TEXT NOT NULL DEFAULT ''");
   }
   all(sql: string, ...p: (string | number | null)[]): Row[] {
     return this.db.prepare(sql).all(...p) as Row[];

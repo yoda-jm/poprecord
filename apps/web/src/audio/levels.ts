@@ -67,7 +67,7 @@ export interface Gating {
   cuts: number;
 }
 
-/** -120 dBFS: far below any real microphone's own noise (a gated take seen in use falls fall to about -138 dBFS,
+/** -120 dBFS: far below any real microphone's own noise (a gated take seen in use falls to about -138 dBFS,
  * the 24-bit step, before going to exact zero in the WAV), so a run under it means the signal was turned down. */
 const QUIET = 1e-6;
 

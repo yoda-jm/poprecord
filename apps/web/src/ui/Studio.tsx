@@ -26,7 +26,15 @@ import {
 } from "../api";
 import { Engine, type LaneMix } from "../audio/engine";
 import { Peaks } from "../audio/peaks";
-import { loadAudio, encodeWav24, encodeWav24Stereo, toMono, monoBuffer } from "../audio/wav";
+import {
+  loadAudio,
+  encodeWav24,
+  encodeWav24Stereo,
+  toMono,
+  monoBuffer,
+  decodeAudioFile,
+  soundExtent,
+} from "../audio/wav";
 import {
   clearRange,
   dropSlivers,
@@ -266,7 +274,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const outRef = useRef<HTMLSpanElement>(null);
   const cueRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const importFor = useRef<Track | null>(null);
+  const importFor = useRef<{ track: Track; from?: Take } | null>(null);
   const recState = useRef<{ track: Track; punch: Sel; lat: number } | null>(null);
   /** what the count-in overlay shows: context times of the note, the clicks, the recording point */
   const cue = useRef<{
@@ -1085,38 +1093,83 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         saveComp({ ...t, takes: t.takes?.filter((y) => y.id !== k.id) ?? null }, comp, 0);
       },
     });
-  const importTake = async (t: Track, file: File) => {
+  /**
+   * A file as a new take of `t` (the other takes stay as they are). With `from`, it is a corrected
+   * bounce of that take (Flex Pitch in Logic...): placed where that take is (file starting at the
+   * song's start, as the "calée" download, or at the take's own start, as the raw one) and used
+   * wherever `from` was used in the comp. Without, it is aligned on the comp and used everywhere.
+   */
+  const importTake = async (t: Track, file: File, from?: Take) => {
     const e = engine.current;
     if (!e) return;
     setErr("");
     setWarn("");
     try {
       setStatus(`Lecture de ${file.name}…`);
-      const b = await e.ctx.decodeAudioData(await file.arrayBuffer());
-      const data = toMono(b);
+      const b = await decodeAudioFile(e.ctx, file);
+      let data = toMono(b);
       let startFrame = 0;
       let note = "posé au début du morceau";
-      const cd = t.comp.segments.length ? compOf(t)?.data : null;
-      const c = cd ? { data: cd, by: "level" as const } : await alignRef(t);
-      if (c) {
-        const al = alignTo(c.data, data, rate, 20, c.by);
-        if (al.conf > 1.15 && al.score > (c.by === "onsets" ? 0.05 : 0.3)) {
-          startFrame = al.startFrame;
-          note =
-            Math.abs(startFrame) < rate * 0.002
-              ? "déjà calé"
-              : `recalé de ${((startFrame / rate) * 1000).toFixed(0)} ms`;
-        } else
-          note = "posé au début du morceau (calage automatique incertain : vérifie à l'oreille)";
+      let placed = false;
+      if (from) {
+        let src = takes.current.get(from.id)?.data;
+        if (!src) src = toMono(await loadAudio(e.ctx, from.url));
+        const ref = new Float32Array(frames);
+        for (let i = 0; i < src.length; i++) {
+          const f = from.startFrame + i;
+          if (f >= 0 && f < frames) ref[f] = src[i]!;
+        }
+        // the file starts at the song's start, or at the take's start
+        const tries = [...new Set([0, from.startFrame])].map((g) =>
+          alignNear(ref, data, g, rate, 0.5, "level"),
+        );
+        const best = tries.sort((x, y) => y.score - x.score)[0]!;
+        if (best.score > 0.3) {
+          startFrame = best.startFrame;
+          placed = true;
+          note = `à la place de la prise ${from.n}`;
+        }
+      }
+      if (!placed) {
+        const cd = t.comp.segments.length ? compOf(t)?.data : null;
+        const c = cd ? { data: cd, by: "level" as const } : await alignRef(t);
+        if (c) {
+          const al = alignTo(c.data, data, rate, 20, c.by);
+          if (al.conf > 1.15 && al.score > (c.by === "onsets" ? 0.05 : 0.3)) {
+            startFrame = al.startFrame;
+            note =
+              Math.abs(startFrame) < rate * 0.002
+                ? "déjà calé"
+                : `recalé de ${((startFrame / rate) * 1000).toFixed(0)} ms`;
+          } else
+            note = "posé au début du morceau (calage automatique incertain : vérifie à l'oreille)";
+        }
+      }
+      // drop the silence around the sound (a bounce from the start of the song), keeping 50 ms
+      {
+        const x = soundExtent(data);
+        const m = Math.round(rate * 0.05);
+        const a = Math.max(0, x.a - m, -startFrame);
+        const z = Math.min(data.length, x.z + m, frames - startFrame);
+        if (z > a && (a > 0 || z < data.length)) {
+          data = data.slice(a, z);
+          startFrame += a;
+        }
       }
       const lv = analyze(data);
       const v = verdict(lv);
       if (v.kind === "clip")
         setWarn(`⚠ Le fichier importé sature (${lv.clips} endroit${lv.clips > 1 ? "s" : ""}).`);
+      const base = file.name.replace(/\.[^.]+$/, "");
       const { take } = await api.addTake(
         t.id,
         encodeWav24(data, rate),
-        { startFrame, source: "import", label: file.name.replace(/\.[^.]+$/, "").slice(0, 60) },
+        {
+          startFrame,
+          source: "import",
+          label: (from ? `prise ${from.n} corrigée` : base).slice(0, 60),
+          ...(from ? { from: from.id } : {}),
+        },
         (f) => setStatus(`Envoi de ${file.name}… ${Math.round(f * 100)} %`),
       );
       takes.current.set(take.id, {
@@ -1126,16 +1179,37 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         peaks: Peaks.of(data),
         level: lv,
       });
+      const nt = { ...t, takes: [...(t.takes ?? []), take] };
+      updateTrack(t.id, (x) => ({ ...x, takes: [...(x.takes ?? []), take] }));
+      setOpen((o) => ({ ...o, [t.id]: true }));
+      const whose = t.mine ? "" : ` pour ${t.singer.name}`;
+      if (from) {
+        // the new take wherever the corrected one was used, within its own extent
+        const end = startFrame + data.length;
+        const segs = t.comp.segments.flatMap((x) => {
+          if (x.take !== from.id) return [x];
+          const a = Math.max(x.start, startFrame),
+            z = Math.min(x.end, end);
+          return z > a ? [{ ...x, take: take.id, start: a, end: z }] : [x];
+        });
+        const changed = segs.some((x) => x.take === take.id);
+        if (changed) saveComp(nt, { ...t.comp, segments: segs }, 0);
+        setStatus(
+          `Prise ${take.n} importée${whose} (${note}). ` +
+            (changed
+              ? `Elle remplace la prise ${from.n} partout où celle-ci était utilisée ; la prise ${from.n} est gardée.`
+              : `La prise ${from.n} n'était pas utilisée dans le montage : choisis la nouvelle par passage (clic droit).`),
+        );
+        return;
+      }
       const segs = t.comp.segments;
       const a = segs.length ? Math.min(...segs.map((s) => s.start)) : Math.max(0, startFrame);
       const z = segs.length
         ? Math.max(...segs.map((s) => s.end))
         : Math.min(frames, startFrame + data.length);
-      updateTrack(t.id, (x) => ({ ...x, takes: [...(x.takes ?? []), take] }));
-      saveComp({ ...t, takes: [...(t.takes ?? []), take] }, setRange(t.comp, take.id, a, z), 0);
-      setOpen((o) => ({ ...o, [t.id]: true }));
+      saveComp(nt, setRange(t.comp, take.id, a, z), 0);
       setStatus(
-        `Prise ${take.n} importée : ${note}. Elle est maintenant utilisée partout dans le comp.`,
+        `Prise ${take.n} importée${whose} : ${note}. Elle est maintenant utilisée partout dans le comp.`,
       );
     } catch (x) {
       setErr(`Import impossible : ${(x as Error).message}`);
@@ -1310,8 +1384,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       setErr(`Mix impossible : ${(x as Error).message}`);
     }
   };
-  const pickImport = (t: Track) => {
-    importFor.current = t;
+  const pickImport = (t: Track, from?: Take) => {
+    importFor.current = { track: t, from };
     fileRef.current?.click();
   };
   const revokeLast = (t: Track) => {
@@ -1500,14 +1574,25 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           disabled: !t.takes.length,
         },
       );
+      items.push({ sep: true });
       if (t.takes.length)
-        items.push(
-          { sep: true },
-          {
-            label: open[t.id] ? "Cacher les prises" : `Afficher ses ${t.takes.length} prise(s)`,
-            onClick: () => setOpen({ ...open, [t.id]: !open[t.id] }),
-          },
-        );
+        items.push({
+          label: open[t.id] ? "Cacher les prises" : `Afficher ses ${t.takes.length} prise(s)`,
+          onClick: () => setOpen({ ...open, [t.id]: !open[t.id] }),
+        });
+      items.push(
+        {
+          label: `Importer une prise pour ${t.singer.name}…`,
+          hint: "nouvelle prise, les siennes restent",
+          onClick: () => pickImport(t),
+        },
+        {
+          label: `Valider pour ${t.singer.name}…`,
+          hint: "son montage actuel",
+          disabled: !t.comp.segments.length || rec !== "idle",
+          onClick: () => setModal({ kind: "validate", track: t }),
+        },
+      );
     }
     return items;
   };
@@ -1555,11 +1640,23 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       { sep: true },
       {
         label: `Télécharger la prise ${k.n}`,
-        hint: "WAV",
+        hint: "WAV calé au début du morceau (Logic)",
+        href: `${k.url}?aligned=1&download=1`,
+        download: true,
+      },
+      {
+        label: `Télécharger la prise ${k.n} brute`,
+        hint: "WAV, sans le silence avant",
         href: `${k.url}?download=1`,
         download: true,
       },
     );
+    if (l.editable)
+      items.push({
+        label: `Réimporter la prise ${k.n} corrigée…`,
+        hint: "p. ex. après Flex Pitch ; nouvelle prise",
+        onClick: () => pickImport(t, k),
+      });
     if (l.editable)
       items.push({
         label: `Supprimer la prise ${k.n}…`,
@@ -2395,6 +2492,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                               Prise {k.n}
                               {k.label ? ` · ${k.label}` : ""}
                               {k.source === "import" && <span className="badge">import</span>}
+                              {k.addedBy && (
+                                <span className="badge" title={`Ajoutée par ${k.addedBy}`}>
+                                  par {k.addedBy}
+                                </span>
+                              )}
                               {k.source === "copy" && <span className="badge">copie</span>}
                               {vd && vd.kind !== "ok" && (
                                 <span
@@ -2595,7 +2697,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (f && importFor.current) void importTake(importFor.current, f);
+          if (f && importFor.current)
+            void importTake(importFor.current.track, f, importFor.current.from);
         }}
       />
 
@@ -3008,8 +3111,9 @@ function ValidateModal({
   return (
     <Modal title={`Valider « ${name} » ?`} onClose={onClose}>
       <p>
-        Ton comp actuel est envoyé tel quel (brut, sans les effets d'écoute). Les autres le verront
-        (coupé par défaut) et il pourra entrer dans le mix principal.
+        {track.mine ? "Ton comp actuel" : `Le montage actuel de ${track.singer.name}`} est envoyé
+        tel quel (brut, sans les effets d'écoute). Les autres le verront (coupé par défaut) et il
+        pourra entrer dans le mix principal.
       </p>
       <label>
         Un mot pour le mixeur (facultatif)

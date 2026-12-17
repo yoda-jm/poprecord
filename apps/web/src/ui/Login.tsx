@@ -1,11 +1,13 @@
 import { PasswordInput } from "./PasswordInput";
 import { useEffect, useState } from "react";
 import { api, type Me, type Singer } from "../api";
+import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const magic = useMagicLink();
   return (
     <div className="screen center">
       <div className="brand big">PopRecord</div>
@@ -39,6 +41,12 @@ export function Login({ onDone }: { onDone: () => void }) {
           Entrer
         </button>
       </form>
+      {magic && (
+        <details className="card form">
+          <summary className="muted">Admin ? Entrer avec un lien reçu par e-mail</summary>
+          <AdminLinkAsk />
+        </details>
+      )}
     </div>
   );
 }
@@ -56,6 +64,7 @@ export function NamePicker({ me, onDone }: { me: Me; onDone: () => void }) {
   }, []);
   const chosen = singers?.find((s) => s.id === id);
   const needPw = !!chosen?.admin && !me.admin;
+  const magic = useMagicLink();
   return (
     <div className="screen center">
       <h1>Qui es-tu ?</h1>
@@ -85,7 +94,25 @@ export function NamePicker({ me, onDone }: { me: Me; onDone: () => void }) {
             </select>
           </span>
         </label>
-        {needPw && (
+        {needPw && magic && (
+          <div className="admin-choice">
+            <span className="muted small">
+              Admin : {chosen!.name} peut voir les prises de tout le monde sur cet appareil (une
+              seule fois par appareil). Sans, tu entres comme les autres ; tu pourras le faire plus
+              tard dans Admin.
+            </span>
+            <AdminLinkAsk singerId={chosen!.id} />
+            <details>
+              <summary className="muted small">ou avec le mot de passe admin</summary>
+              <PasswordInput
+                autoComplete="current-password"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+              />
+            </details>
+          </div>
+        )}
+        {needPw && !magic && (
           <label>
             Mot de passe admin (facultatif)
             <PasswordInput

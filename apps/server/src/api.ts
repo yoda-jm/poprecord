@@ -10,6 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { spawn } from "node:child_process";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
 import type { Auth, Ctx } from "./auth.ts";
 import type { Row, Store } from "./db.ts";
@@ -179,6 +181,31 @@ export class Api {
     r("POST", "/api/admin", "session", async (req, res, ctx) => {
       const b = await readJson<{ password?: string }>(req);
       this.auth.elevate(req, ctx, String(b.password ?? ""));
+      json(res, 200, { ok: true });
+    });
+    // admin by a link sent by e-mail (instead of the admin password)
+    r("GET", "/api/auth", "none", (_req, res) =>
+      json(res, 200, { magicLink: this.auth.magicLinks() }),
+    );
+    r("POST", "/api/admin/link", "none", async (req, res) => {
+      const b = await readJson<{ email?: string; singerId?: string }>(req);
+      const out = await this.auth.sendLink(
+        req,
+        {
+          email: b.email ? String(b.email) : undefined,
+          singerId: b.singerId ? String(b.singerId) : undefined,
+        },
+        (id) => this.singer(id)?.name ?? null,
+        (name) => {
+          const x = this.store.get("SELECT id FROM singers WHERE name = ?", name);
+          return x ? String(x.id) : null;
+        },
+      );
+      json(res, 200, { ok: true, ...out });
+    });
+    r("POST", "/api/admin/link/redeem", "none", async (req, res, ctx) => {
+      const b = await readJson<{ token?: string }>(req);
+      this.auth.redeemLink(req, res, ctx, String(b.token ?? ""));
       json(res, 200, { ok: true });
     });
     r("POST", "/api/me/singer", "session", async (req, res, ctx) => {
@@ -466,9 +493,16 @@ export class Api {
         ? q.get("source")!
         : "rec";
       const lat = q.get("latencyMs");
+      const from = q.get("from") ?? "";
+      const parent =
+        from && this.store.get("SELECT id FROM takes WHERE id = ? AND track_id = ?", from, tid!)
+          ? from
+          : "";
+      // the sender, when it is not the track's own singer (an admin, or the mixer's API token)
+      const by = ctx.api ? "api" : ctx.singerId && ctx.singerId !== t.singer_id ? ctx.singerId : "";
       this.store.run(
-        `INSERT INTO takes(id, track_id, n, start_frame, frames, file, source, latency_ms, label, created_at, capture)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO takes(id, track_id, n, start_frame, frames, file, source, latency_ms, label, created_at, capture, added_by, parent)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         tid!,
         this.store.next("takes", "track_id", tid!),
@@ -480,6 +514,8 @@ export class Api {
         clean(q.get("label"), 60),
         now(),
         (q.get("capture") ?? "").slice(0, 1500),
+        by,
+        parent,
       );
       this.store.run("UPDATE tracks SET updated_at = ? WHERE id = ?", now(), tid!);
       json(res, 201, {
@@ -619,7 +655,27 @@ export class Api {
     r("GET", "/api/media/take/:id", "singer", async (req, res, ctx, [id], q) => {
       const k = this.store.get("SELECT * FROM takes WHERE id = ?", id!) ?? fail(404, "Introuvable");
       const t = this.ownTrack(String(k.track_id), ctx, true);
-      const name = `${this.trackName(t)} - Prise ${k.n}${String(k.label) ? ` - ${k.label}` : ""}.wav`;
+      // Title_Voice_Singer_priseNN: the take as recorded (WAV 24-bit mono, lossless); with
+      // ?aligned=1, preceded by silence so that it starts at the beginning of the song (drop it at
+      // bar 1 / 0:00 in a DAW and it lines up with the guides)
+      const aligned = !!q.get("aligned");
+      const name = `${this.takeFileName(t, k)}${aligned ? "" : "_brut"}.wav`;
+      if (aligned) {
+        const e =
+          this.padded(
+            name,
+            this.path(String(t.project_id), "takes", String(k.file)),
+            Number(k.start_frame),
+          ) ?? fail(404, "Fichier introuvable");
+        res.writeHead(200, {
+          "Content-Type": "audio/wav",
+          "Content-Length": String(e.size),
+          "Cache-Control": "no-store",
+          ...attach(new URLSearchParams({ download: "1" }), name),
+        });
+        await pipeline(Readable.from(e.open()), res);
+        return;
+      }
       await this.sendMedia(
         req,
         res,
@@ -769,6 +825,17 @@ export class Api {
           }) as AsyncIterable<Buffer>;
       },
     };
+  }
+  /** "Title_Voice (label)_Singer_prise03" (+ "_label" for a labelled take) */
+  private takeFileName(t: Row, k: Row): string {
+    const p = this.project(String(t.project_id));
+    const meta = JSON.parse(String(p.meta)) as Meta;
+    const piste = meta.pistes.find((x) => x.id === t.piste)?.name ?? String(t.piste);
+    const singer = this.singer(String(t.singer_id))?.name ?? "?";
+    const parts = [p.title, `${piste}${t.label ? ` (${t.label})` : ""}`, singer];
+    parts.push(`prise${String(k.n).padStart(2, "0")}`);
+    if (String(k.label)) parts.push(String(k.label));
+    return fileName(parts.map((x) => String(x).replace(/_/g, " ")).join("_")).slice(0, 180);
   }
   /** "Title - Voice (label) - Singer" */
   private trackName(t: Row): string {
@@ -1025,6 +1092,12 @@ export class Api {
       latencyMs: k.latency_ms == null ? null : Number(k.latency_ms),
       label: String(k.label),
       createdAt: Number(k.created_at),
+      addedBy: !k.added_by
+        ? null
+        : k.added_by === "api"
+          ? "mixeur"
+          : (this.singer(String(k.added_by))?.name ?? "?"),
+      parent: String(k.parent ?? "") || null,
       url: `/api/media/take/${k.id}`,
     };
   }

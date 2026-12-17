@@ -6,6 +6,7 @@ import { Studio } from "./Studio";
 import { Settings } from "./Settings";
 import { Admin } from "./Admin";
 import { Lab } from "./Lab";
+import { AdminLinkRedeem } from "./AdminLink";
 
 function useHash(): string {
   const [h, setH] = useState(location.hash);
@@ -53,6 +54,8 @@ export function App() {
         </main>
       </div>
     );
+  const link = /^#\/admin-link\/([A-Za-z0-9_-]+)/.exec(hash);
+  if (link) return <AdminLinkRedeem token={link[1]!} onDone={() => void refresh()} />;
   if (me === null) return <div className="screen center">Chargement…</div>;
   if (me === "out") return <Login onDone={refresh} />;
   const lab =

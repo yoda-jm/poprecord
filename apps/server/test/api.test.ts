@@ -2,7 +2,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wavHeader } from "../src/wav.ts";
@@ -317,7 +318,7 @@ print(json.dumps({"regions": [[r["name"], r["position_tick"]] for r in m["audio_
   });
   assert.match(
     decodeURIComponent(kd.headers.get("content-disposition") ?? ""),
-    /Prise 2 - fin\.wav/,
+    /Ref A_Voix haute_Alice_prise02_fin_brut\.wav/,
   );
 
   // admin elevation shows work in progress
@@ -408,4 +409,155 @@ print(json.dumps({"regions": [[r["name"], r["position_tick"]] for r in m["audio_
   assert.equal((await a.req("DELETE", `/api/debug/logicx/${lt.json.file.id}`)).status, 403); // tests stay admin
   assert.equal((await m.req("DELETE", `/api/debug/logicx/${lu.json.file.id}`)).status, 200);
   assert.equal((await m.req("GET", "/api/debug/logicx")).json.files.length, 1);
+});
+
+test("admin works on another singer's take: aligned download, corrected take back as a new take", async () => {
+  const m = new Client();
+  m.token = "tok";
+  const isa = (await m.req("POST", "/api/singers", { name: "Isa" })).json.singer.id;
+  await m.req("PATCH", `/api/singers/${isa}`, { admin: true });
+  const mar = (await m.req("POST", "/api/singers", { name: "Mar" })).json.singer.id;
+  const pid = (
+    await m.req("POST", "/api/projects", {
+      title: "Ref B",
+      frames: 48000 * 4,
+      meta: { pistes: [{ id: "s", name: "Soprano" }], markers: [] },
+    })
+  ).json.project.id;
+  const mc = new Client();
+  await mc.req("POST", "/api/login", { password: "groupe" });
+  await mc.req("POST", "/api/me/singer", { id: mar });
+  const tid = (await mc.req("POST", `/api/projects/${pid}/tracks`, { piste: "s" })).json.track.id;
+  const k = (
+    await mc.req("POST", `/api/tracks/${tid}/takes?startFrame=48000`, undefined, wav24(48000))
+  ).json.take;
+  // the admin (password still works as a fallback)
+  const ic = new Client();
+  await ic.req("POST", "/api/login", { password: "groupe" });
+  await ic.req("POST", "/api/me/singer", { id: isa, password: "admin" });
+  assert.equal((await ic.req("GET", "/api/me")).json.admin, true);
+  const raw = await ic.req("GET", `${k.url}?download=1`);
+  assert.equal(raw.status, 200);
+  assert.equal(raw.buf.length, 44 + 48000 * 3);
+  const al = await ic.req("GET", `${k.url}?aligned=1&download=1`);
+  assert.equal(al.status, 200);
+  assert.equal(al.buf.length, 44 + 2 * 48000 * 3, "silence for the second before the take");
+  assert.ok(al.buf.subarray(44, 44 + 48000 * 3).every((x) => x === 0));
+  // Mar cannot get the aligned file of another singer's take either way; Isa sends the corrected take
+  const back = await ic.req(
+    "POST",
+    `/api/tracks/${tid}/takes?startFrame=48000&source=import&from=${k.id}&label=corrig%C3%A9e`,
+    undefined,
+    wav24(48000),
+  );
+  assert.equal(back.status, 201, JSON.stringify(back.json));
+  assert.equal(back.json.take.n, 2);
+  assert.equal(back.json.take.addedBy, "Isa");
+  assert.equal(back.json.take.parent, k.id);
+  const mine = (await mc.req("GET", `/api/projects/${pid}`)).json.tracks[0].takes;
+  assert.deepEqual(
+    mine.map((x: any) => [x.n, x.addedBy]),
+    [
+      [1, null],
+      [2, "Isa"],
+    ],
+    "the original take stays; the new one says who sent it",
+  );
+});
+
+test("admin link by e-mail: single use, then the session is admin", async () => {
+  // a fake SMTP relay
+  const mails: string[] = [];
+  const smtp = createServer((s) => {
+    s.write("220 test ESMTP\r\n");
+    let data = false;
+    let buf = "";
+    s.on("data", (d) => {
+      buf += d.toString();
+      for (;;) {
+        if (data) {
+          const e = buf.indexOf("\r\n.\r\n");
+          if (e < 0) return;
+          mails.push(buf.slice(0, e));
+          buf = buf.slice(e + 5);
+          data = false;
+          s.write("250 queued\r\n");
+          continue;
+        }
+        const i = buf.indexOf("\r\n");
+        if (i < 0) return;
+        const l = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (/^EHLO/i.test(l)) s.write("250-test\r\n250 8BITMIME\r\n");
+        else if (/^DATA/i.test(l)) {
+          data = true;
+          s.write("354 go\r\n");
+        } else if (/^QUIT/i.test(l)) s.end("221 bye\r\n");
+        else s.write("250 ok\r\n");
+      }
+    });
+  });
+  await new Promise<void>((r) => smtp.listen(0, "127.0.0.1", r));
+  const port = (smtp.address() as { port: number }).port;
+  try {
+    const m = new Client();
+    m.token = "tok";
+    const vin = (await m.req("POST", "/api/singers", { name: "Vin" })).json.singer.id;
+    await m.req("PATCH", `/api/singers/${vin}`, { admin: true });
+    const cfgFile = join(dir, "config.json");
+    const cfg = JSON.parse(readFileSync(cfgFile, "utf8"));
+    const c = new Client();
+    assert.equal((await c.req("GET", "/api/auth")).json.magicLink, false);
+    assert.equal((await c.req("POST", "/api/admin/link", { email: "a@b.c" })).status, 503);
+    writeFileSync(
+      cfgFile,
+      JSON.stringify({
+        ...cfg,
+        publicUrl: "https://app.test",
+        mail: { host: "127.0.0.1", port, from: "app@test.example", fromName: "PopRecord" },
+        admins: [{ singer: "Vin", email: "vin+app@mail.test" }, { email: "other@mail.test" }],
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await c.req("GET", "/api/auth")).json.magicLink, true);
+    // an address that is not an admin's: same answer, no mail
+    const no = await c.req("POST", "/api/admin/link", { email: "nobody@mail.test" });
+    assert.equal(no.status, 200);
+    assert.equal(mails.length, 0);
+    // one click from the admin's name
+    await c.req("POST", "/api/login", { password: "groupe" });
+    const ask = await c.req("POST", "/api/admin/link", { singerId: vin });
+    assert.equal(ask.status, 200, JSON.stringify(ask.json));
+    assert.match(ask.json.sentTo, /^v•+@mail\.test$/);
+    assert.equal(mails.length, 1);
+    const body = mails[0]!;
+    assert.match(body, /^To: vin\+app@mail\.test$/m);
+    assert.match(body, /^Message-ID: <[0-9a-f]+@test\.example>$/m);
+    assert.match(body, /^Date: /m);
+    const text = Buffer.from(
+      body
+        .split(
+          "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+        )[1]!
+        .split("--")[0]!
+        .replace(/\s/g, ""),
+      "base64",
+    ).toString("utf8");
+    const token = /https:\/\/app\.test\/#\/admin-link\/([A-Za-z0-9_-]+)/.exec(text)?.[1];
+    assert.ok(token, text);
+    // a second ask within the minute is refused (the first link is still pending)
+    assert.equal((await c.req("POST", "/api/admin/link", { singerId: vin })).status, 429);
+    // opened in another browser (no session): a new admin session, with the admin's name
+    const d = new Client();
+    assert.equal((await d.req("POST", "/api/admin/link/redeem", { token })).status, 200);
+    const me = (await d.req("GET", "/api/me")).json;
+    assert.equal(me.admin, true);
+    assert.equal(me.singer.name, "Vin");
+    // single use
+    const e = new Client();
+    assert.equal((await e.req("POST", "/api/admin/link/redeem", { token })).status, 401);
+    assert.equal((await c.req("GET", "/api/me")).json.admin, false);
+  } finally {
+    smtp.close();
+  }
 });
