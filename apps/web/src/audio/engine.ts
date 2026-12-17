@@ -466,6 +466,12 @@ export class Engine {
     });
   }
   closeMic(): void {
+    // a disconnected worklet keeps running: without this its "level 0" messages mix with the new mic's
+    // (meter stuck near the bottom after picking another input)
+    if (this.rec) {
+      this.rec.port.onmessage = null;
+      this.rec.port.close();
+    }
     this.rec?.disconnect();
     this.micNode?.disconnect();
     this.mic?.getTracks().forEach((t) => t.stop());
