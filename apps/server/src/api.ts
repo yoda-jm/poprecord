@@ -4,6 +4,7 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   statSync,
   unlinkSync,
@@ -777,6 +778,25 @@ export class Api {
     r("DELETE", "/api/debug/logicx/:id", "none", (_req, res, ctx, [id], q) => {
       labOk(ctx, q);
       lab.remove(res, id!, !!ctx.admin);
+    });
+    // ---- tutorial videos (/tutos): a public page; <data>/tutos holds index.json and the media ----
+    const tutos = join(dataDir, "tutos");
+    // route parameters take no dots: a file is /api/tutos/<name>.<ext>
+    const tutoFile = (name: string | undefined, ext: string | undefined) => {
+      if (!name || !ext || name.length > 80 || ext.length > 8) fail(400, "Nom de fichier invalide");
+      return join(tutos, `${name}.${ext}`);
+    };
+    r("GET", "/api/tutos", "none", (_req, res) => {
+      const f = join(tutos, "index.json");
+      json(res, 200, existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { episodes: [] });
+    });
+    r("GET", "/api/tutos/:name\\.:ext", "none", (req, res, _ctx, [name, ext]) =>
+      sendFile(req, res, tutoFile(name, ext), "public, max-age=300"),
+    );
+    r("PUT", "/api/tutos/:name\\.:ext", "admin", async (req, res, _ctx, [name, ext]) => {
+      mkdirSync(tutos, { recursive: true });
+      const size = await receiveFile(req, tutoFile(name, ext), 300 * MB);
+      json(res, 200, { ok: true, size });
     });
     // ---- mic test page (/test-micro.html): each step's WAV and report, kept for the admin ----
     // <data>/debug/mictest/<singer>-<run>-<step>.{wav,json}; never shown in the app.

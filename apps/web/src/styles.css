@@ -1127,3 +1127,20 @@ details.card summary {
 details.card[open] summary {
   margin-bottom: 8px;
 }
+
+/* /tutos */
+.tutos .tuto video {
+  width: 100%;
+  border-radius: 10px;
+  background: #000;
+  display: block;
+  margin: 0.5rem 0;
+}
+.tutos .tuto-soon {
+  margin: 0;
+  padding-left: 1.6rem;
+  line-height: 1.7;
+}
+.screen.narrow.tutos {
+  max-width: 980px;
+}
