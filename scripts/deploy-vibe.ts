@@ -34,7 +34,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { hashPassword, sha256 } from "../apps/server/src/auth.ts";
+import { configFromEnv } from "../apps/server/src/auth.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -167,36 +167,11 @@ function main(): void {
 
   step("Data store + secrets");
   const data = join(root, "appdata", name);
+  // the lab stays open on this deployment unless POPRECORD_LOGIC_LAB says otherwise
   const config = JSON.stringify(
     {
-      groupPassword: hashPassword(env.POPRECORD_GROUP_PASSWORD),
-      adminPassword: hashPassword(env.POPRECORD_ADMIN_PASSWORD),
-      apiToken: sha256(env.POPRECORD_API_TOKEN),
-      publicUrl: env.POPRECORD_URL || `https://${fqdn}`,
-      ...(env.POPRECORD_ADMIN_EMAILS
-        ? {
-            admins: env.POPRECORD_ADMIN_EMAILS.split(",")
-              .map((x) => x.trim())
-              .filter(Boolean)
-              .map((x) => {
-                const [a, b] = x.includes("=") ? x.split("=") : ["", x];
-                return a!.trim() ? { singer: a!.trim(), email: b!.trim() } : { email: b!.trim() };
-              }),
-          }
-        : {}),
-      ...(env.POPRECORD_MAIL_HOST && env.POPRECORD_MAIL_FROM
-        ? {
-            mail: {
-              host: env.POPRECORD_MAIL_HOST,
-              port: Number(env.POPRECORD_MAIL_PORT || 25),
-              from: env.POPRECORD_MAIL_FROM,
-              ...(env.POPRECORD_MAIL_FROM_NAME ? { fromName: env.POPRECORD_MAIL_FROM_NAME } : {}),
-              ...(env.POPRECORD_MAIL_USER
-                ? { user: env.POPRECORD_MAIL_USER, pass: env.POPRECORD_MAIL_PASS }
-                : {}),
-            },
-          }
-        : {}),
+      logicLab: "open",
+      ...configFromEnv({ ...env, POPRECORD_URL: env.POPRECORD_URL || `https://${fqdn}` }),
     },
     null,
     2,

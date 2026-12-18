@@ -66,6 +66,7 @@ before(async () => {
         POPRECORD_GROUP_PASSWORD: "groupe",
         POPRECORD_ADMIN_PASSWORD: "admin",
         POPRECORD_API_TOKEN: "tok",
+        POPRECORD_LOGIC_LAB: "open",
       },
       stdio: "inherit",
     },

@@ -2,14 +2,16 @@
  * PopRecord server: JSON API + media under /api, the built web app everywhere else.
  *
  * Env: PORT (8080), POPRECORD_DATA (data folder, /app/data in the container), POPRECORD_WEB
- * (built app, default ../../web/dist), and for a first start or dev only POPRECORD_GROUP_PASSWORD,
- * POPRECORD_ADMIN_PASSWORD, POPRECORD_API_TOKEN (hashed into <data>/config.json, then unset them).
+ * (built app, default ../../web/dist), and the settings of configFromEnv (auth.ts): passwords and
+ * token (hashed into <data>/config.json; they can be removed from the environment afterwards),
+ * public URL, admin e-mails, SMTP relay, Logic lab. With no password anywhere, the first start
+ * generates them and prints them once in the log.
  */
 import { createServer } from "node:http";
 import { existsSync, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
 import { Store } from "./db.ts";
-import { Auth } from "./auth.ts";
+import { Auth, configFromEnv } from "./auth.ts";
 import { Api } from "./api.ts";
 import { json, sendFile } from "./http.ts";
 
@@ -19,17 +21,21 @@ const WEB = resolve(process.env.POPRECORD_WEB ?? join(import.meta.dirname, "../.
 
 const store = new Store(DATA);
 const auth = new Auth(store, DATA);
-if (
-  process.env.POPRECORD_GROUP_PASSWORD ||
-  process.env.POPRECORD_ADMIN_PASSWORD ||
-  process.env.POPRECORD_API_TOKEN
-) {
-  auth.setSecrets({
-    group: process.env.POPRECORD_GROUP_PASSWORD,
-    admin: process.env.POPRECORD_ADMIN_PASSWORD,
-    api: process.env.POPRECORD_API_TOKEN,
-  });
-}
+const fromEnv = configFromEnv(process.env);
+if (Object.keys(fromEnv).length) auth.update(fromEnv);
+const generated = auth.firstStart();
+if (generated)
+  console.log(
+    [
+      "",
+      "PopRecord: first start, secrets generated (shown only this once; only their hashes are kept)",
+      `  group password (singers): ${generated.group}`,
+      `  admin password:           ${generated.admin}`,
+      `  API token (tools/mixer):  ${generated.api}`,
+      "Change them later with POPRECORD_GROUP_PASSWORD / POPRECORD_ADMIN_PASSWORD / POPRECORD_API_TOKEN.",
+      "",
+    ].join("\n"),
+  );
 const api = new Api(store, auth, DATA);
 
 const SECURITY: Record<string, string> = {

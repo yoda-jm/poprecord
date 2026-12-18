@@ -79,9 +79,6 @@ export class Lab {
     }
   }
   /** The lab is open to anyone with its address (the user asked for no password and no secret link). */
-  allowed(_admin: boolean, _q: URLSearchParams): boolean {
-    return true;
-  }
   list(res: ServerResponse): void {
     const all = this.index().sort((a, b) => b.createdAt - a.createdAt);
     json(res, 200, { files: all });

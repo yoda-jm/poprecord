@@ -6,7 +6,8 @@
  *   - or, without the admin password, a single-use link sent by e-mail to an admin address
  *     (`admins` in config.json, sent through `mail`) raises the session that opens it the same way;
  *   - the mixer uses a bearer API token (admin rights, no session).
- * Secrets live in <data>/config.json (hashes only), written by the deploy script.
+ * Secrets live in <data>/config.json (hashes only): written at start-up from the environment
+ * (see configFromEnv), generated on a first start without any, or written by a deploy script.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
@@ -26,6 +27,54 @@ export interface Secrets {
   mail?: MailConfig;
   /** https://host of the app, for the links in e-mails (never taken from the request) */
   publicUrl?: string;
+  /** Logic Pro lab (/debug/logicx): "off" (default), "key" (admin or lab link), "open" */
+  logicLab?: "off" | "key" | "open";
+}
+
+/**
+ * The non-secret settings and the plain secrets found in the environment, as config.json fields
+ * (secrets hashed). Shared by the server start-up and the deploy scripts.
+ *   POPRECORD_GROUP_PASSWORD, POPRECORD_ADMIN_PASSWORD, POPRECORD_API_TOKEN
+ *   POPRECORD_URL (public https URL, for the links in e-mails)
+ *   POPRECORD_ADMIN_EMAILS ("Name=address,address": admins who may get a link by e-mail)
+ *   POPRECORD_MAIL_HOST, _PORT (25), _FROM, _FROM_NAME, _USER, _PASS, _STARTTLS (1/0), _TLS_VERIFY (1/0)
+ *   POPRECORD_LOGIC_LAB (off | key | open)
+ */
+export function configFromEnv(env: Record<string, string | undefined>): Secrets {
+  const out: Secrets = {};
+  if (env.POPRECORD_GROUP_PASSWORD) out.groupPassword = hashPassword(env.POPRECORD_GROUP_PASSWORD);
+  if (env.POPRECORD_ADMIN_PASSWORD) out.adminPassword = hashPassword(env.POPRECORD_ADMIN_PASSWORD);
+  if (env.POPRECORD_API_TOKEN) out.apiToken = sha256(env.POPRECORD_API_TOKEN);
+  if (env.POPRECORD_URL) out.publicUrl = env.POPRECORD_URL.replace(/\/$/, "");
+  if (env.POPRECORD_ADMIN_EMAILS)
+    out.admins = env.POPRECORD_ADMIN_EMAILS.split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map((x) => {
+        const [a, b] = x.includes("=") ? x.split("=") : ["", x];
+        return a!.trim() ? { singer: a!.trim(), email: b!.trim() } : { email: b!.trim() };
+      });
+  if (env.POPRECORD_MAIL_HOST && env.POPRECORD_MAIL_FROM) {
+    const flag = (v: string | undefined) => (v === undefined || v === "" ? undefined : v === "1");
+    out.mail = {
+      host: env.POPRECORD_MAIL_HOST,
+      port: Number(env.POPRECORD_MAIL_PORT || 25),
+      from: env.POPRECORD_MAIL_FROM,
+      ...(env.POPRECORD_MAIL_FROM_NAME ? { fromName: env.POPRECORD_MAIL_FROM_NAME } : {}),
+      ...(env.POPRECORD_MAIL_USER
+        ? { user: env.POPRECORD_MAIL_USER, pass: env.POPRECORD_MAIL_PASS }
+        : {}),
+      ...(flag(env.POPRECORD_MAIL_STARTTLS) !== undefined
+        ? { starttls: flag(env.POPRECORD_MAIL_STARTTLS) }
+        : {}),
+      ...(flag(env.POPRECORD_MAIL_TLS_VERIFY) !== undefined
+        ? { tlsVerify: flag(env.POPRECORD_MAIL_TLS_VERIFY) }
+        : {}),
+    };
+  }
+  if (env.POPRECORD_LOGIC_LAB && ["off", "key", "open"].includes(env.POPRECORD_LOGIC_LAB))
+    out.logicLab = env.POPRECORD_LOGIC_LAB as Secrets["logicLab"];
+  return out;
 }
 
 const LINK_MINUTES = 15;
@@ -85,14 +134,32 @@ export class Auth {
     return this.cache.secrets;
   }
 
-  /** Dev/first start: set secrets from plain values (env), hashing them. */
-  setSecrets(plain: { group?: string; admin?: string; api?: string }): void {
-    const s = { ...this.secrets() };
-    if (plain.group) s.groupPassword = hashPassword(plain.group);
-    if (plain.admin) s.adminPassword = hashPassword(plain.admin);
-    if (plain.api) s.apiToken = sha256(plain.api);
+  /** Merge settings into config.json (written atomically, owner-only). */
+  update(fields: Secrets): void {
+    const s = { ...this.secrets(), ...fields };
     writeFileSync(this.file + ".tmp", JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
     renameSync(this.file + ".tmp", this.file);
+  }
+
+  /**
+   * First start without any password: generate the group password, the admin password and the
+   * API token, keep their hashes and return them in plain (to be shown once, in the server log).
+   */
+  firstStart(): { group: string; admin: string; api: string } | null {
+    const s = this.secrets();
+    if (s.groupPassword || s.adminPassword || s.apiToken) return null;
+    const words = ["chorus", "refrain", "harmony", "tempo", "melody", "unison", "canon", "tutti"];
+    const plain = {
+      group: `${words[randomBytes(1)[0]! % words.length]}-${1000 + (randomBytes(2).readUInt16BE() % 9000)}`,
+      admin: randomBytes(12).toString("base64url"),
+      api: randomBytes(32).toString("base64url"),
+    };
+    this.update({
+      groupPassword: hashPassword(plain.group),
+      adminPassword: hashPassword(plain.admin),
+      apiToken: sha256(plain.api),
+    });
+    return plain;
   }
 
   ctx(req: IncomingMessage): Ctx {

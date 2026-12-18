@@ -751,19 +751,31 @@ export class Api {
       );
       json(res, 200, { updatedAt: at });
     });
-    // ---- Logic Pro lab (admin): test files to try in Logic, projects sent back from Logic ----
-    // The lab is open without password (user request); only publishing/editing tests needs the admin.
-    const labOk = (ctx: Ctx, q: URLSearchParams) => {
-      if (!lab.allowed(!!ctx.admin, q)) fail(403, "Lien du labo invalide");
+    // ---- Logic Pro lab: test files to try in Logic, projects sent back from Logic ----
+    // Off unless configured (POPRECORD_LOGIC_LAB or `logicLab` in config.json): "off" (404),
+    // "key" (admin, or the lab link /debug/logicx?k=…), "open" (anyone; publishing/editing tests
+    // still needs the admin).
+    const labMode = () => process.env.POPRECORD_LOGIC_LAB || this.auth.secrets().logicLab || "off";
+    const labOn = () => {
+      if (!["key", "open"].includes(labMode())) fail(404, "Route inconnue");
     };
-    r("GET", "/api/debug/logicx/key", "admin", (_req, res) => json(res, 200, { key: lab.key() }));
+    const labOk = (ctx: Ctx, q: URLSearchParams) => {
+      labOn();
+      if (!(labMode() === "open" || ctx.admin || q.get("k") === lab.key()))
+        fail(403, "Lien du labo invalide");
+    };
+    r("GET", "/api/debug/logicx/key", "admin", (_req, res) => {
+      labOn();
+      json(res, 200, { key: lab.key() });
+    });
     r("GET", "/api/debug/logicx", "none", (_req, res, ctx, _p, q) => {
       labOk(ctx, q);
       lab.list(res);
     });
-    r("POST", "/api/debug/logicx/tests", "admin", (req, res, _ctx, _p, q) =>
-      lab.add(req, res, "test", q),
-    );
+    r("POST", "/api/debug/logicx/tests", "admin", (req, res, _ctx, _p, q) => {
+      labOn();
+      return lab.add(req, res, "test", q);
+    });
     r("POST", "/api/debug/logicx/uploads", "none", (req, res, ctx, _p, q) => {
       labOk(ctx, q);
       return lab.add(req, res, "upload", q);
@@ -772,9 +784,10 @@ export class Api {
       labOk(ctx, q);
       lab.send(req, res, id!);
     });
-    r("PATCH", "/api/debug/logicx/:id", "admin", async (req, res, _ctx, [id]) =>
-      lab.patch(res, id!, await readJson(req)),
-    );
+    r("PATCH", "/api/debug/logicx/:id", "admin", async (req, res, _ctx, [id]) => {
+      labOn();
+      lab.patch(res, id!, await readJson(req));
+    });
     r("DELETE", "/api/debug/logicx/:id", "none", (_req, res, ctx, [id], q) => {
       labOk(ctx, q);
       lab.remove(res, id!, !!ctx.admin);
