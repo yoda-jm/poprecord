@@ -5,6 +5,7 @@ import { Projects } from "./Projects";
 import { Studio } from "./Studio";
 import { Settings } from "./Settings";
 import { Admin } from "./Admin";
+import { SongEditor } from "./SongEditor";
 import { Lab } from "./Lab";
 import { AdminLinkRedeem } from "./AdminLink";
 import { Tutos } from "./Tutos";
@@ -72,7 +73,10 @@ export function App() {
   if (lab) body = me.admin ? <Lab /> : <Admin me={me} onChange={refresh} />;
   else if (m) body = <Studio key={m[1]} projectId={m[1]!} me={me} />;
   else if (hash.startsWith("#/reglages")) body = <Settings />;
-  else if (hash.startsWith("#/admin")) body = <Admin me={me} onChange={refresh} />;
+  else if (hash.startsWith("#/admin/songs/") && me.admin) {
+    const sid = hash.slice("#/admin/songs/".length);
+    body = <SongEditor id={sid === "new" ? null : sid} />;
+  } else if (hash.startsWith("#/admin")) body = <Admin me={me} onChange={refresh} />;
   else body = <Projects me={me} />;
 
   return (

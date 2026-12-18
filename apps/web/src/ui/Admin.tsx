@@ -71,66 +71,88 @@ function AdminHome() {
     <div className="screen">
       <h1>Admin</h1>
       {err && <div className="card error">{err}</div>}
-      <h2>Travaux en cours</h2>
-      {projects.map((p) => {
-        const d = details[p.id];
-        return (
-          <div key={p.id} className="card">
-            <h2>
+      <h2>Chansons</h2>
+      <div className="card">
+        <ul className="plain songs">
+          {projects.map((p) => (
+            <li key={p.id} className="row">
+              <a href={`#/admin/songs/${p.id}`} className="btn small">
+                Modifier
+              </a>
               <a href={`#/p/${p.id}`}>{p.title}</a>
-            </h2>
-            {!d ? (
-              <p className="muted">…</p>
-            ) : d.tracks.length === 0 ? (
-              <p className="muted">Aucune piste.</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Nom</th>
-                      <th>Voix</th>
-                      <th>Prises</th>
-                      <th>Comp</th>
-                      <th>Validée</th>
-                      <th>Dernière activité</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.tracks.map((t) => {
-                      const v = t.versions[t.versions.length - 1];
-                      return (
-                        <tr key={t.id}>
-                          <td>{t.singer.name}</td>
-                          <td>{p.meta.pistes.find((x) => x.id === t.piste)?.name ?? t.piste}</td>
-                          <td>{t.takes?.length ?? "–"}</td>
-                          <td>
-                            {t.comp.segments.length
-                              ? `${t.comp.segments.length} morceau(x)`
-                              : "vide"}
-                          </td>
-                          <td>
-                            {v
-                              ? `v${v.n}${t.updatedAt > v.createdAt ? " (modifiée depuis)" : ""}`
-                              : "non"}
-                          </td>
-                          <td>{when(t.updatedAt)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {d && d.mixes.length > 0 && (
-              <p className="muted small">
-                Mix principal : v{d.mixes[d.mixes.length - 1]!.n} du{" "}
-                {when(d.mixes[d.mixes.length - 1]!.createdAt)}
-              </p>
-            )}
-          </div>
-        );
-      })}
+              <span className="muted small">
+                {p.meta.pistes.length} voix · {Math.round(p.frames / p.sampleRate / 6) / 10} min
+                {p.archived ? " · archivée" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <a href="#/admin/songs/new" className="btn accent">
+          + Nouvelle chanson
+        </a>
+      </div>
+      <h2>Travaux en cours</h2>
+      {projects
+        .filter((p) => !p.archived)
+        .map((p) => {
+          const d = details[p.id];
+          return (
+            <div key={p.id} className="card">
+              <h2>
+                <a href={`#/p/${p.id}`}>{p.title}</a>
+              </h2>
+              {!d ? (
+                <p className="muted">…</p>
+              ) : d.tracks.length === 0 ? (
+                <p className="muted">Aucune piste.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Nom</th>
+                        <th>Voix</th>
+                        <th>Prises</th>
+                        <th>Comp</th>
+                        <th>Validée</th>
+                        <th>Dernière activité</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d.tracks.map((t) => {
+                        const v = t.versions[t.versions.length - 1];
+                        return (
+                          <tr key={t.id}>
+                            <td>{t.singer.name}</td>
+                            <td>{p.meta.pistes.find((x) => x.id === t.piste)?.name ?? t.piste}</td>
+                            <td>{t.takes?.length ?? "–"}</td>
+                            <td>
+                              {t.comp.segments.length
+                                ? `${t.comp.segments.length} morceau(x)`
+                                : "vide"}
+                            </td>
+                            <td>
+                              {v
+                                ? `v${v.n}${t.updatedAt > v.createdAt ? " (modifiée depuis)" : ""}`
+                                : "non"}
+                            </td>
+                            <td>{when(t.updatedAt)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {d && d.mixes.length > 0 && (
+                <p className="muted small">
+                  Mix principal : v{d.mixes[d.mixes.length - 1]!.n} du{" "}
+                  {when(d.mixes[d.mixes.length - 1]!.createdAt)}
+                </p>
+              )}
+            </div>
+          );
+        })}
       <h2>Chanteurs</h2>
       <div className="card">
         <ul className="plain singers">

@@ -200,6 +200,17 @@ export const api = {
   deleteSinger: (id: string) => call("DELETE", `/api/singers/${id}`),
   projects: () => call<{ projects: ProjectCard[] }>("GET", "/api/projects"),
   project: (id: string) => call<ProjectFull>("GET", `/api/projects/${id}`),
+  createProject: (b: { title: string; sampleRate: number; frames: number; meta: Meta }) =>
+    call<{ project: Project }>("POST", "/api/projects", b),
+  patchProject: (
+    id: string,
+    b: { title?: string; frames?: number; meta?: Meta; archived?: boolean; sort?: number },
+  ) => call<{ project: Project }>("PATCH", `/api/projects/${id}`, b),
+  patchRef: (
+    id: string,
+    b: Partial<Pick<Ref, "name" | "kind" | "startFrame" | "gainDb" | "muted">> & { sort?: number },
+  ) => call<{ ref: Ref }>("PATCH", `/api/refs/${id}`, b),
+  deleteRef: (id: string) => call("DELETE", `/api/refs/${id}`),
   addTrack: (pid: string, piste: string, label = "") =>
     call<{ track: Track }>("POST", `/api/projects/${pid}/tracks`, { piste, label }),
   patchTrack: (id: string, b: { comp?: Comp; piste?: string }) =>

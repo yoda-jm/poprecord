@@ -1259,3 +1259,30 @@ details.card[open] summary {
     align-items: center;
   }
 }
+
+/* song editor (admin) */
+.song-editor input.num {
+  width: 6.5em;
+}
+.song-editor td input:not([type="checkbox"]),
+.song-editor td select {
+  max-width: 100%;
+}
+.song-save {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: linear-gradient(to top, var(--paper) 70%, transparent);
+}
+.song-files li {
+  margin: 6px 0;
+}
+.plain.songs li {
+  margin: 6px 0;
+}
+.form label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
