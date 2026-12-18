@@ -17,7 +17,8 @@
     "typecheck": "tsc -p apps/server && tsc -p apps/web",
     "test": "node --disable-warning=ExperimentalWarning --test apps/server/test/*.test.ts",
     "deploy:vibe": "node --disable-warning=ExperimentalWarning scripts/deploy-vibe.ts",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "i18n:check": "node --disable-warning=ExperimentalWarning scripts/i18n-check.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

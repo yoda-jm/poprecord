@@ -1,6 +1,7 @@
 /** Listening effects controls: one lane's strip, and the master. */
 import type { LaneFx, MasterFx } from "../audio/fx";
 
+import { tr } from "../i18n";
 function Knob({
   label,
   value,
@@ -25,7 +26,7 @@ function Knob({
       ? `${Math.round(value * 100)} %`
       : `${value > 0 && unit === "dB" ? "+" : ""}${value}${unit ? " " + unit : ""}`;
   return (
-    <label className="knob" title="Double-clic : valeur par défaut">
+    <label className="knob" title={tr("Double-clic : valeur par défaut")}>
       <span>{label}</span>
       <input
         type="range"
@@ -59,10 +60,10 @@ export function LaneFxPanel({
     <div className={`fx-panel ${fx.on ? "" : "off"}`}>
       <label className="check">
         <input type="checkbox" checked={fx.on} onChange={(e) => set({ on: e.target.checked })} />{" "}
-        Effets
+        {tr("Effets")}
       </label>
       <Knob
-        label="Coupe-bas"
+        label={tr("Coupe-bas")}
         value={fx.hp}
         min={20}
         max={400}
@@ -72,7 +73,7 @@ export function LaneFxPanel({
         reset={preset.hp}
       />
       <Knob
-        label="Graves"
+        label={tr("Graves")}
         value={fx.low}
         min={-12}
         max={12}
@@ -83,7 +84,7 @@ export function LaneFxPanel({
       />
       <label className="knob">
         <span>
-          Médiums à{" "}
+          {tr("Médiums à")}{" "}
           <select value={fx.midF} onChange={(e) => set({ midF: Number(e.target.value) })}>
             {MID_FREQS.map((f) => (
               <option key={f} value={f}>
@@ -103,11 +104,11 @@ export function LaneFxPanel({
         />
         <b>
           {fx.mid > 0 ? "+" : ""}
-          {fx.mid} dB
+          {fx.mid} {tr("dB")}
         </b>
       </label>
       <Knob
-        label="Aigus"
+        label={tr("Aigus")}
         value={fx.high}
         min={-12}
         max={12}
@@ -117,7 +118,7 @@ export function LaneFxPanel({
         reset={0}
       />
       <Knob
-        label="Compression"
+        label={tr("Compression")}
         value={fx.comp}
         min={0}
         max={1}
@@ -127,7 +128,7 @@ export function LaneFxPanel({
         reset={preset.comp}
       />
       <Knob
-        label="Réverbe"
+        label={tr("Réverbe")}
         value={fx.rev}
         min={-40}
         max={0}
@@ -137,15 +138,17 @@ export function LaneFxPanel({
         reset={preset.rev}
       />
       <button className="btn small" onClick={() => onChange({ ...preset })}>
-        Réglages d'origine
+        {tr("Réglages d'origine")}
       </button>
       {trimDb !== null && Math.abs(trimDb) >= 0.5 && (
         <span
           className="muted small"
-          title="Chaque voix est ramenée au même niveau d'écoute ; le fichier enregistré n'est pas modifié"
+          title={tr(
+            "Chaque voix est ramenée au même niveau d'écoute ; le fichier enregistré n'est pas modifié",
+          )}
         >
-          niveau auto {trimDb > 0 ? "+" : ""}
-          {trimDb.toFixed(0)} dB
+          {tr("niveau auto")} {trimDb > 0 ? "+" : ""}
+          {trimDb.toFixed(0)} {tr("dB")}
         </span>
       )}
     </div>
@@ -165,7 +168,7 @@ export function MasterPanel({
   return (
     <div className="fx-panel master">
       <Knob
-        label="Graves"
+        label={tr("Graves")}
         value={m.low}
         min={-12}
         max={12}
@@ -175,7 +178,7 @@ export function MasterPanel({
         reset={0}
       />
       <Knob
-        label="Médiums"
+        label={tr("Médiums")}
         value={m.mid}
         min={-12}
         max={12}
@@ -185,7 +188,7 @@ export function MasterPanel({
         reset={0}
       />
       <Knob
-        label="Aigus"
+        label={tr("Aigus")}
         value={m.high}
         min={-12}
         max={12}
@@ -195,7 +198,7 @@ export function MasterPanel({
         reset={0}
       />
       <Knob
-        label="Compression"
+        label={tr("Compression")}
         value={m.glue}
         min={0}
         max={1}
@@ -204,16 +207,16 @@ export function MasterPanel({
         onChange={(v) => set({ glue: v })}
         reset={preset.glue}
       />
-      <label className="check" title="Empêche la saturation quand beaucoup de pistes jouent">
+      <label className="check" title={tr("Empêche la saturation quand beaucoup de pistes jouent")}>
         <input
           type="checkbox"
           checked={m.limiter}
           onChange={(e) => set({ limiter: e.target.checked })}
         />{" "}
-        Limiteur
+        {tr("Limiteur")}
       </label>
       <Knob
-        label="Réverbe"
+        label={tr("Réverbe")}
         value={m.rev}
         min={-30}
         max={6}
@@ -223,7 +226,7 @@ export function MasterPanel({
         reset={preset.rev}
       />
       <Knob
-        label="Volume"
+        label={tr("Volume")}
         value={m.out}
         min={-24}
         max={6}
@@ -233,7 +236,7 @@ export function MasterPanel({
         reset={0}
       />
       <button className="btn small" onClick={() => onChange({ ...preset })}>
-        Réglages d'origine
+        {tr("Réglages d'origine")}
       </button>
     </div>
   );

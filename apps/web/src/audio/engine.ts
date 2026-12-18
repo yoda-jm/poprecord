@@ -6,6 +6,7 @@
  * frame F was sung against project frame f0 + F - t0·rate - roundTrip (output + input latency).
  */
 
+import { tr as trText } from "../i18n";
 import {
   FX_FLAT,
   MASTER_DEFAULT,
@@ -393,7 +394,7 @@ export class Engine {
         }
       }
     }
-    if (!this.mic) throw new Error("micro non ouvert");
+    if (!this.mic) throw new Error(trText("micro non ouvert"));
     this.micLabel = this.mic.getAudioTracks()[0]?.label ?? "";
     await this.ctx.audioWorklet.addModule("/recorder-worklet.js");
     this.micNode = this.ctx.createMediaStreamSource(this.mic);
@@ -490,7 +491,7 @@ export class Engine {
 
   /** Starts capturing from context time `at` (keep everything from there). */
   startCapture(at: number): void {
-    if (!this.rec) throw new Error("Micro non ouvert");
+    if (!this.rec) throw new Error(trText("Micro non ouvert"));
     this.chunks = [];
     this.gate = new GateMeter(this.rate);
     this.recFrom = Math.round(at * this.rate);

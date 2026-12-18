@@ -5,6 +5,7 @@
  */
 import type { Engine } from "./engine";
 
+import { tr } from "../i18n";
 export interface LatencyProfile {
   ms: number;
   spreadMs: number;
@@ -89,7 +90,7 @@ export async function measureLatency(
   engine: Engine,
   onProgress?: (f: number) => void,
 ): Promise<LatencyProfile> {
-  if (!engine.micReady) throw new Error("Micro non ouvert");
+  if (!engine.micReady) throw new Error(tr("Micro non ouvert"));
   const rate = engine.rate;
   const c = chirp(rate);
   const buf = engine.ctx.createBuffer(1, c.length, rate);
@@ -130,7 +131,7 @@ export async function measureLatency(
   }
   if (delays.length < 3)
     throw new Error(
-      "Clics pas entendus : monte le son, ou approche l'écouteur du micro, puis recommence.",
+      tr("Clics pas entendus : monte le son, ou approche l'écouteur du micro, puis recommence."),
     );
   delays.sort((a, b) => a - b);
   const ms = delays[delays.length >> 1]!;

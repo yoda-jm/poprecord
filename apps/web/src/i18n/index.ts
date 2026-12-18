@@ -24,6 +24,8 @@ function initial(): Lang {
 }
 
 export const lang: Lang = initial();
+// the server writes its texts (export read-me files, e-mails) in the same language
+document.cookie = `poprecord_lang=${lang}; path=/; max-age=31536000; samesite=lax`;
 /** BCP 47 tag for dates and numbers */
 export const locale = lang === "fr" ? "fr-FR" : "en-GB";
 document.documentElement.lang = lang;
@@ -38,12 +40,14 @@ export function setLang(l: Lang): void {
 }
 
 const missing = new Set<string>();
-function fill(s: string, vars?: Record<string, string | number>): string {
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
+function fill(s: string, vars?: Record<string, string | number | null | undefined>): string {
+  return vars
+    ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k] ?? "") : m))
+    : s;
 }
 
 /** The text in the interface language; `{name}` placeholders are filled from `vars`. */
-export function tr(fr: string, vars?: Record<string, string | number>): string {
+export function tr(fr: string, vars?: Record<string, string | number | null | undefined>): string {
   if (lang === "fr") return fill(fr, vars);
   const en = EN[fr];
   if (en === undefined && !missing.has(fr)) {
@@ -63,4 +67,12 @@ export function tServer(msg: string): string {
   }
   return msg;
 }
-const SERVER_PATTERNS: [RegExp, string][] = [[/^Erreur (\d+)$/, "Error $1"]];
+const SERVER_PATTERNS: [RegExp, string][] = [
+  [/^Erreur (\d+)$/, "Error $1"],
+  [/^(\w+) invalide$/, "Invalid $1"],
+  [/^Pas un fichier WAV$/, "Not a WAV file"],
+  [/^WAV : bloc fmt manquant$/, "WAV: missing fmt chunk"],
+  [/^WAV : bloc data introuvable$/, "WAV: data chunk not found"],
+  [/^WAV mono 24 bits attendu$/, "Mono 24-bit WAV expected"],
+  [/^Format attendu : WAV mono 24 bits (\d+) Hz$/, "Expected format: mono 24-bit WAV at $1 Hz"],
+];

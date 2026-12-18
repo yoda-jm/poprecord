@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 /** WAV encoding (what the server stores for takes and versions: mono, 24-bit PCM) and decoding helpers. */
 
 export function encodeWav24(data: Float32Array, rate: number): Blob {
@@ -89,7 +90,7 @@ export function loadAudio(ctx: BaseAudioContext, url: string): Promise<AudioBuff
   if (!p) {
     const get = async (u: string) => {
       const r = await fetch(u, { credentials: "same-origin" });
-      if (!r.ok) throw new Error(`Audio introuvable (${r.status})`);
+      if (!r.ok) throw new Error(tr("Audio introuvable ({status})", { status: r.status }));
       return ctx.decodeAudioData(await r.arrayBuffer());
     };
     p = get(`${url}${url.includes("?") ? "&" : "?"}f=flac`).catch(() => get(url));
@@ -125,7 +126,7 @@ export function parseAiff(buf: ArrayBuffer): { rate: number; channels: Float32Ar
   const tag = (o: number) =>
     String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
   if (tag(0) !== "FORM" || !["AIFF", "AIFC"].includes(tag(8)))
-    throw new Error("pas un fichier AIFF");
+    throw new Error(tr("pas un fichier AIFF"));
   let nch = 0,
     nframes = 0,
     bits = 0,
@@ -145,11 +146,11 @@ export function parseAiff(buf: ArrayBuffer): { rate: number; channels: Float32Ar
     } else if (id === "SSND") data = b + 8 + v.getUint32(b);
     o = b + size + (size & 1);
   }
-  if (!nch || !rate || data < 0) throw new Error("AIFF incomplet");
+  if (!nch || !rate || data < 0) throw new Error(tr("AIFF incomplet"));
   const float = /^(fl32|FL32|fl64|FL64)$/.test(comp);
   const little = comp === "sowt";
   if (!float && !little && !["NONE", "twos", "in24", "in32"].includes(comp))
-    throw new Error(`AIFF compressé (${comp}) non pris en charge : exporte en WAV`);
+    throw new Error(tr("AIFF compressé ({comp}) non pris en charge : exporte en WAV", { comp }));
   const bytes = float ? (comp.endsWith("64") ? 8 : 4) : Math.ceil(bits / 8);
   const n = Math.min(nframes, Math.floor((buf.byteLength - data) / (bytes * nch)));
   const out = Array.from({ length: nch }, () => new Float32Array(n));

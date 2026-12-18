@@ -1,5 +1,6 @@
 import { useState, type InputHTMLAttributes } from "react";
 
+import { tr } from "../i18n";
 const EYE =
   "M12 5C6.5 5 2.7 9.1 1.5 12c1.2 2.9 5 7 10.5 7s9.3-4.1 10.5-7C21.3 9.1 17.5 5 12 5zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
 const EYE_OFF =
@@ -14,9 +15,9 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
       <button
         type="button"
         className="password-toggle"
-        aria-label={shown ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+        aria-label={shown ? tr("Masquer le mot de passe") : tr("Afficher le mot de passe")}
         aria-pressed={shown}
-        title={shown ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+        title={shown ? tr("Masquer le mot de passe") : tr("Afficher le mot de passe")}
         onClick={() => setShown((x) => !x)}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -73,6 +73,7 @@ import { LaneFxPanel, MasterPanel } from "./FxPanel";
 import { TutoLink } from "./TutoLink";
 import { loadJson, loadPrefs, savePrefs, saveJson, type Prefs } from "./prefs";
 
+import { tr } from "../i18n";
 type Loaded = { buffer: AudioBuffer; peaks: Peaks; level: Level | null };
 type TakeA = TakeAudio & { peaks: Peaks; level: Level };
 type CompA = { key: string; data: Float32Array; buffer: AudioBuffer; peaks: Peaks; level: Level };
@@ -96,7 +97,7 @@ const OVERVIEW_H = 24;
 const LANE_H = 58;
 /** songs longer than this load a muted lane only when it is listened to */
 const LAZY_S = 90;
-const WAIT_TEXT = "coupée : chargée quand tu l'écoutes (M ou S)";
+const WAIT_TEXT = tr("coupée : chargée quand tu l'écoutes (M ou S)");
 const TAKE_H = 42;
 const KIND_ICON: Record<string, string> = {
   record: "💿",
@@ -329,7 +330,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     lag.current.done = true;
     setPrefs({ effects: false });
     setWarn(
-      `⚡ Ton navigateur avait du mal à suivre (${why}) : effets d'écoute coupés pour alléger. Rallume-les avec « ✨ Effets » si tout va bien.`,
+      tr(
+        "⚡ Ton navigateur avait du mal à suivre ({why}) : effets d'écoute coupés pour alléger. Rallume-les avec « ✨ Effets » si tout va bien.",
+        { why },
+      ),
     );
   };
 
@@ -443,7 +447,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         },
         (x: Error) => {
           media.current.delete(url);
-          setStatus(`Audio non chargé : ${x.message}`);
+          setStatus(tr("Audio non chargé : {message}", { message: x.message }));
         },
       );
     };
@@ -475,7 +479,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             },
             (x: Error) => {
               loadingTakes.current.delete(k.id);
-              setStatus(`Prise non chargée : ${x.message}`);
+              setStatus(tr("Prise non chargée : {message}", { message: x.message }));
             },
           );
         }
@@ -661,8 +665,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             const ratio = (e.ctx.currentTime - lw.ctx0) / ((nowMs - lw.wall0) / 1000);
             lw.jank = lw.long >= 10 ? lw.jank + 1 : 0;
             if (ratio < 0.95)
-              autoLight.current(`le son prenait du retard (${Math.round((1 - ratio) * 100)} %)`);
-            else if (lw.jank >= 2) autoLight.current("l'affichage saccadait");
+              autoLight.current(
+                tr("le son prenait du retard ({p} %)", { p: Math.round((1 - ratio) * 100) }),
+              );
+            else if (lw.jank >= 2) autoLight.current(tr("l'affichage saccadait"));
             Object.assign(lw, { wall0: nowMs, ctx0: e.ctx.currentTime, long: 0 });
           }
         } else Object.assign(lw, { wall0: 0, since: 0, jank: 0 });
@@ -713,7 +719,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       window.setTimeout(() => {
         api
           .patchTrack(t.id, { comp: c })
-          .catch((x: Error) => setErr(`Comp non enregistré : ${x.message}`));
+          .catch((x: Error) =>
+            setErr(tr("Comp non enregistré : {message}", { message: x.message })),
+          );
       }, delay),
     );
   };
@@ -811,8 +819,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     if (!track) {
       setStatus(
         myTracks.length
-          ? "Choisis la piste à enregistrer (bouton ● de la piste)"
-          : "Ajoute d'abord ta voix (« + Ma voix »)",
+          ? tr("Choisis la piste à enregistrer (bouton ● de la piste)")
+          : tr("Ajoute d'abord ta voix (« + Ma voix »)"),
       );
       if (!myTracks.length) setModal({ kind: "add" });
       return;
@@ -825,11 +833,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     if (!e.micReady) {
       try {
         await e.openMic(prefs.micId || undefined, prefs.micLabel || undefined);
-        if (e.micRecovered) toast(`🎙 Micro retrouvé : ${e.micLabel}`);
+        if (e.micRecovered) toast(tr("🎙 Micro retrouvé : {micLabel}", { micLabel: e.micLabel }));
         if (e.micRecovered || (prefs.micId && !e.micFellBack && !prefs.micLabel))
           setPrefs({ micId: e.micDeviceId, micLabel: e.micLabel });
       } catch (x) {
-        setErr(`Micro indisponible : ${(x as Error).message || (x as Error).name}`);
+        setErr(
+          tr("Micro indisponible : {name}", { name: (x as Error).message || (x as Error).name }),
+        );
         return;
       }
     }
@@ -838,9 +848,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     setStatus(
       [
         e.micFellBack
-          ? `Micro « ${prefs.micLabel || "choisi"} » non détecté : micro par défaut (🎙 Micro pour l'oublier)`
+          ? tr("Micro « {name} » non détecté : micro par défaut (🎙 Micro pour l'oublier)", {
+              name: prefs.micLabel || tr("choisi"),
+            })
           : "",
-        prof ? "" : "Latence pas mesurée : estimation du navigateur (🎙 Micro pour la mesurer)",
+        prof ? "" : tr("Latence pas mesurée : estimation du navigateur (🎙 Micro pour la mesurer)"),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -901,7 +913,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       b,
     });
     if (b - a < rate * 0.3) {
-      setStatus("Prise trop courte, ignorée");
+      setStatus(tr("Prise trop courte, ignorée"));
       setRec("idle");
       return;
     }
@@ -910,7 +922,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     const g = gating(data, rate);
     setWarn(
       gated(g)
-        ? `⚠ ${GATE_TEXT} (${Math.round(g.zeroMs)} ms quasi muets, ${g.cuts} micro-coupure${g.cuts > 1 ? "s" : ""})`
+        ? tr("⚠ {GATE_TEXT} ({v2} ms quasi muets, {cuts} micro-coupure{v4})", {
+            GATE_TEXT,
+            v2: Math.round(g.zeroMs),
+            cuts: g.cuts,
+            v4: g.cuts > 1 ? "s" : "",
+          })
         : v.kind === "ok"
           ? ""
           : `⚠ ${v.text}`,
@@ -926,7 +943,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         st.track.id,
         wav,
         { startFrame, latencyMs: st.lat, source: "rec", capture },
-        (f) => setStatus(`Envoi de la prise… ${Math.round(f * 100)} %`),
+        (f) => setStatus(tr("Envoi de la prise… {v1} %", { v1: Math.round(f * 100) })),
       );
       const pk = Peaks.of(data);
       takes.current.set(take.id, { id: take.id, startFrame, data, peaks: pk, level: pk.level() });
@@ -938,14 +955,22 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         0,
       );
       setOpen((o) => ({ ...o, [st.track.id]: true }));
-      setStatus(`Prise ${take.n} enregistrée (${fmtTime(a, rate)} → ${fmtTime(b, rate)})`);
+      setStatus(
+        tr("Prise {n} enregistrée ({v2} → {v3})", {
+          n: take.n,
+          v2: fmtTime(a, rate),
+          v3: fmtTime(b, rate),
+        }),
+      );
       setPending(null);
     };
     try {
       await send();
     } catch (x) {
       setErr(
-        `Envoi impossible : ${(x as Error).message}. La prise est gardée ici : « Réessayer l'envoi ».`,
+        tr("Envoi impossible : {message}. La prise est gardée ici : « Réessayer l'envoi ».", {
+          message: (x as Error).message,
+        }),
       );
       setPending({ retry: send });
     }
@@ -1049,22 +1074,30 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   /** Fine alignment around where the take is now (half a bar either way at most). */
   const autoAlign = async (t: Track, k: Take) => {
     const a = takes.current.get(k.id);
-    if (!a) return setStatus("Prise pas encore chargée, réessaie dans un instant.");
-    setStatus("Calage…");
+    if (!a) return setStatus(tr("Prise pas encore chargée, réessaie dans un instant."));
+    setStatus(tr("Calage…"));
     try {
       const ref = await alignRef(t, k.id);
       if (!ref)
-        return setStatus("Rien pour caler : ni autre prise retenue, ni notes pour cette voix.");
+        return setStatus(tr("Rien pour caler : ni autre prise retenue, ni notes pour cette voix."));
       const maxS = Math.min(2, Math.max(0.25, (0.5 * barFrames()) / rate));
       const r = alignNear(ref.data, a.data, k.startFrame, rate, maxS, ref.by);
       if (r.score < (ref.by === "onsets" ? 0.03 : 0.15))
-        return setStatus("Calage impossible ici : rapproche la prise de sa place, puis réessaie.");
+        return setStatus(
+          tr("Calage impossible ici : rapproche la prise de sa place, puis réessaie."),
+        );
       const d = r.startFrame - k.startFrame;
-      if (Math.abs(d) < rate * 0.001) return setStatus("Prise déjà calée.");
+      if (Math.abs(d) < rate * 0.001) return setStatus(tr("Prise déjà calée."));
       await moveTake(t, k, r.startFrame);
-      setStatus(`Prise ${k.n} calée : ${d > 0 ? "+" : ""}${Math.round((d / rate) * 1000)} ms.`);
+      setStatus(
+        tr("Prise {n} calée : {v2}{v3} ms.", {
+          n: k.n,
+          v2: d > 0 ? "+" : "",
+          v3: Math.round((d / rate) * 1000),
+        }),
+      );
     } catch (x) {
-      setErr(`Calage impossible : ${(x as Error).message}`);
+      setErr(tr("Calage impossible : {message}", { message: (x as Error).message }));
     }
   };
   const nudge = async (t: Track, k: Take, ms: number) => {
@@ -1085,8 +1118,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const removeTake = (t: Track, k: Take) =>
     setModal({
       kind: "confirm",
-      title: `Supprimer la prise ${k.n} ?`,
-      text: "Elle disparaît de ta piste (et du comp).",
+      title: tr("Supprimer la prise {n} ?", { n: k.n }),
+      text: tr("Elle disparaît de ta piste (et du comp)."),
       ok: async () => {
         await api.deleteTake(k.id);
         const comp = { ...t.comp, segments: t.comp.segments.filter((s) => s.take !== k.id) };
@@ -1106,11 +1139,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     setErr("");
     setWarn("");
     try {
-      setStatus(`Lecture de ${file.name}…`);
+      setStatus(tr("Lecture de {name}…", { name: file.name }));
       const b = await decodeAudioFile(e.ctx, file);
       let data = toMono(b);
       let startFrame = 0;
-      let note = "posé au début du morceau";
+      let note = tr("posé au début du morceau");
       let placed = false;
       if (from) {
         let src = takes.current.get(from.id)?.data;
@@ -1128,7 +1161,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         if (best.score > 0.3) {
           startFrame = best.startFrame;
           placed = true;
-          note = `à la place de la prise ${from.n}`;
+          note = tr("à la place de la prise {n}", { n: from.n });
         }
       }
       if (!placed) {
@@ -1140,10 +1173,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             startFrame = al.startFrame;
             note =
               Math.abs(startFrame) < rate * 0.002
-                ? "déjà calé"
-                : `recalé de ${((startFrame / rate) * 1000).toFixed(0)} ms`;
+                ? tr("déjà calé")
+                : tr("recalé de {ms} ms", { ms: ((startFrame / rate) * 1000).toFixed(0) });
           } else
-            note = "posé au début du morceau (calage automatique incertain : vérifie à l'oreille)";
+            note = tr(
+              "posé au début du morceau (calage automatique incertain : vérifie à l'oreille)",
+            );
         }
       }
       // drop the silence around the sound (a bounce from the start of the song), keeping 50 ms
@@ -1160,7 +1195,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       const lv = analyze(data);
       const v = verdict(lv);
       if (v.kind === "clip")
-        setWarn(`⚠ Le fichier importé sature (${lv.clips} endroit${lv.clips > 1 ? "s" : ""}).`);
+        setWarn(
+          tr("⚠ Le fichier importé sature ({clips} endroit{v2}).", {
+            clips: lv.clips,
+            v2: lv.clips > 1 ? "s" : "",
+          }),
+        );
       const base = file.name.replace(/\.[^.]+$/, "");
       const { take } = await api.addTake(
         t.id,
@@ -1168,10 +1208,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         {
           startFrame,
           source: "import",
-          label: (from ? `prise ${from.n} corrigée` : base).slice(0, 60),
+          label: (from ? tr("prise {n} corrigée", { n: from.n }) : base).slice(0, 60),
           ...(from ? { from: from.id } : {}),
         },
-        (f) => setStatus(`Envoi de ${file.name}… ${Math.round(f * 100)} %`),
+        (f) =>
+          setStatus(tr("Envoi de {name}… {v2} %", { name: file.name, v2: Math.round(f * 100) })),
       );
       takes.current.set(take.id, {
         id: take.id,
@@ -1183,7 +1224,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       const nt = { ...t, takes: [...(t.takes ?? []), take] };
       updateTrack(t.id, (x) => ({ ...x, takes: [...(x.takes ?? []), take] }));
       setOpen((o) => ({ ...o, [t.id]: true }));
-      const whose = t.mine ? "" : ` pour ${t.singer.name}`;
+      const whose = t.mine ? "" : tr(" pour {name}", { name: t.singer.name });
       if (from) {
         // the new take wherever the corrected one was used, within its own extent
         const end = startFrame + data.length;
@@ -1196,10 +1237,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         const changed = segs.some((x) => x.take === take.id);
         if (changed) saveComp(nt, { ...t.comp, segments: segs }, 0);
         setStatus(
-          `Prise ${take.n} importée${whose} (${note}). ` +
+          tr("Prise {n} importée{whose} ({note}). ", { n: take.n, whose, note }) +
             (changed
-              ? `Elle remplace la prise ${from.n} partout où celle-ci était utilisée ; la prise ${from.n} est gardée.`
-              : `La prise ${from.n} n'était pas utilisée dans le montage : choisis la nouvelle par passage (clic droit).`),
+              ? tr(
+                  "Elle remplace la prise {n} partout où celle-ci était utilisée ; la prise {n_} est gardée.",
+                  { n: from.n, n_: from.n },
+                )
+              : tr(
+                  "La prise {n} n'était pas utilisée dans le montage : choisis la nouvelle par passage (clic droit).",
+                  { n: from.n },
+                )),
         );
         return;
       }
@@ -1210,21 +1257,26 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         : Math.min(frames, startFrame + data.length);
       saveComp(nt, setRange(t.comp, take.id, a, z), 0);
       setStatus(
-        `Prise ${take.n} importée${whose} : ${note}. Elle est maintenant utilisée partout dans le comp.`,
+        tr(
+          "Prise {n} importée{whose} : {note}. Elle est maintenant utilisée partout dans le comp.",
+          { n: take.n, whose, note },
+        ),
       );
     } catch (x) {
-      setErr(`Import impossible : ${(x as Error).message}`);
+      setErr(tr("Import impossible : {message}", { message: (x as Error).message }));
     }
   };
   const validate = async (t: Track, note: string) => {
     // the comp as shown (a pending comp save goes with it); the server renders it from the takes
     clearTimeout(patchTimers.current.get(t.id));
     const comp = full?.tracks.find((x) => x.id === t.id)?.comp ?? t.comp;
-    setStatus("Validation…");
+    setStatus(tr("Validation…"));
     const { track } = await api.validateComp(t.id, comp, note);
     updateTrack(t.id, (x) => ({ ...x, versions: track.versions }));
     setStatus(
-      `Version ${track.versions[track.versions.length - 1]?.n} validée : les autres la voient (en muet par défaut).`,
+      tr("Version {n} validée : les autres la voient (en muet par défaut).", {
+        n: track.versions[track.versions.length - 1]?.n,
+      }),
     );
   };
 
@@ -1246,8 +1298,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       const { take } = await api.addTake(
         t.id,
         encodeWav24(data, rate),
-        { startFrame: at, latencyMs: 0, source: "copy", label: `copie de ${fmtTime(a, rate)}` },
-        (f) => setStatus(`Envoi de la copie… ${Math.round(f * 100)} %`),
+        {
+          startFrame: at,
+          latencyMs: 0,
+          source: "copy",
+          label: tr("copie de {v1}", { v1: fmtTime(a, rate) }),
+        },
+        (f) => setStatus(tr("Envoi de la copie… {v1} %", { v1: Math.round(f * 100) })),
       );
       const pk = Peaks.of(data);
       takes.current.set(take.id, {
@@ -1267,10 +1324,20 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       setSel({ a: dest, b: end });
       seek(dest, "reveal");
       setStatus(
-        `Passage ${fmtTime(a, rate)} → ${fmtTime(b, rate)} dupliqué à ${fmtTime(dest, rate)} (prise ${take.n} « copie »). Sélection posée sur la copie : écoute-la. La prise garde la phrase entière autour (${fmtTime(a0, rate)} → ${fmtTime(b1, rate)}) : tu peux élargir la coupe.`,
+        tr(
+          "Passage {v1} → {v2} dupliqué à {v3} (prise {n} « copie »). Sélection posée sur la copie : écoute-la. La prise garde la phrase entière autour ({v5} → {v6}) : tu peux élargir la coupe.",
+          {
+            v1: fmtTime(a, rate),
+            v2: fmtTime(b, rate),
+            v3: fmtTime(dest, rate),
+            n: take.n,
+            v5: fmtTime(a0, rate),
+            v6: fmtTime(b1, rate),
+          },
+        ),
       );
     } catch (x) {
-      setErr(`Duplication impossible : ${(x as Error).message}`);
+      setErr(tr("Duplication impossible : {message}", { message: (x as Error).message }));
     }
   };
 
@@ -1280,7 +1347,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         <div className="card error">{err}</div>
       </div>
     );
-  if (!full) return <div className="screen">Chargement…</div>;
+  if (!full) return <div className="screen">{tr("Chargement…")}</div>;
 
   const meta = full.project.meta;
   setBonus(meta.bonusFrom);
@@ -1294,13 +1361,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       .filter((m) => m.frame <= f)
       .pop()
       ?.label.split(" · ")[0] ?? "";
-  const secName = (f: number) => (secOf(f) ? `la section « ${secOf(f)} »` : "ce passage");
+  const secName = (f: number) =>
+    secOf(f) ? tr("la section « {name} »", { name: secOf(f) }) : tr("ce passage");
   const voiceOf = (t: Track) => `${pisteName(t.piste)}${t.label ? ` · ${t.label}` : ""}`;
   const openMenu = (e: { clientX: number; clientY: number }, items: MenuItem[]) =>
     setMenu({ x: e.clientX, y: e.clientY, items });
   const stemsItem: MenuItem = {
-    label: "Tout télécharger (zip)",
-    hint: "guides, voix validées, mix",
+    label: tr("Tout télécharger (zip)"),
+    hint: tr("guides, voix validées, mix"),
     href: `/api/projects/${pid}/stems`,
     download: true,
   };
@@ -1314,7 +1382,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     );
     if (b > a) {
       saveComp(t, dropSlivers(setRange(t.comp, k.id, a, b), Math.round(rate * 0.01)), 0);
-      setStatus(`Prise ${k.n} prise de ${fmtTime(a, rate)} à ${fmtTime(b, rate)}`);
+      setStatus(
+        tr("Prise {n} prise de {v2} à {v3}", {
+          n: k.n,
+          v2: fmtTime(a, rate),
+          v3: fmtTime(b, rate),
+        }),
+      );
     }
   };
   /** this take in [s.a, s.b) and nothing else on the track (the take itself stays whole) */
@@ -1325,9 +1399,15 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       Math.max(s.a, s.b),
       k.startFrame + (takes.current.get(k.id)?.data.length ?? k.frames),
     );
-    if (b <= a) return setStatus(`La prise ${k.n} ne couvre pas la sélection`);
+    if (b <= a) return setStatus(tr("La prise {n} ne couvre pas la sélection", { n: k.n }));
     saveComp(t, { ...t.comp, segments: [{ take: k.id, start: a, end: b }] }, 0);
-    setStatus(`Seulement la prise ${k.n}, de ${fmtTime(a, rate)} à ${fmtTime(b, rate)}`);
+    setStatus(
+      tr("Seulement la prise {n}, de {v2} à {v3}", {
+        n: k.n,
+        v2: fmtTime(a, rate),
+        v3: fmtTime(b, rate),
+      }),
+    );
   };
   /** silence outside [s.a, s.b), the comp inside unchanged */
   const keepOnly = (t: Track, s: Sel) => {
@@ -1340,8 +1420,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     if (!c)
       return setStatus(
         t.mine
-          ? "Ton montage n'est pas encore chargé : réessaie dans un instant."
-          : `Le montage de ${t.singer.name} n'est pas encore chargé : écoute sa piste (enlève le muet) puis réessaie.`,
+          ? tr("Ton montage n'est pas encore chargé : réessaie dans un instant.")
+          : tr(
+              "Le montage de {name} n'est pas encore chargé : écoute sa piste (enlève le muet) puis réessaie.",
+              { name: t.singer.name },
+            ),
       );
     const url = URL.createObjectURL(encodeWav24(c.data, rate));
     const a = document.createElement("a");
@@ -1363,9 +1446,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     const missing = lanes.filter((l) => audible(l, anySolo) && !laneAudio(l).buffer);
     if (missing.length)
       return setStatus(
-        `Pas encore chargé : ${missing.length} piste(s) que tu écoutes. Attends la fin du chargement puis réessaie.`,
+        tr(
+          "Pas encore chargé : {length} piste(s) que tu écoutes. Attends la fin du chargement puis réessaie.",
+          { length: missing.length },
+        ),
       );
-    setStatus("Calcul de ton mix…");
+    setStatus(tr("Calcul de ton mix…"));
     try {
       const b = await e.renderMix(frames, masterFx);
       const url = URL.createObjectURL(encodeWav24Stereo(b));
@@ -1380,9 +1466,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setStatus("Ton mix est téléchargé (WAV stéréo, depuis le début du morceau).");
+      setStatus(tr("Ton mix est téléchargé (WAV stéréo, depuis le début du morceau)."));
     } catch (x) {
-      setErr(`Mix impossible : ${(x as Error).message}`);
+      setErr(tr("Mix impossible : {message}", { message: (x as Error).message }));
     }
   };
   const pickImport = (t: Track, from?: Take) => {
@@ -1394,8 +1480,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     if (!last) return;
     setModal({
       kind: "confirm",
-      title: "Retirer la validation ?",
-      text: `La version ${last.n} ne sera plus proposée aux autres ni au mix.`,
+      title: tr("Retirer la validation ?"),
+      text: tr("La version {n} ne sera plus proposée aux autres ni au mix.", { n: last.n }),
       ok: async () => {
         const r = await api.revokeVersion(last.id);
         updateTrack(t.id, (x) => ({ ...x, versions: r.track.versions }));
@@ -1405,8 +1491,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const askDeleteTrack = (t: Track) =>
     setModal({
       kind: "confirm",
-      title: `Supprimer « ${voiceOf(t)} » ?`,
-      text: "La piste, ses prises et ses validations disparaissent pour tout le monde.",
+      title: tr("Supprimer « {v1} » ?", { v1: voiceOf(t) }),
+      text: tr("La piste, ses prises et ses validations disparaissent pour tout le monde."),
       ok: async () => {
         await api.deleteTrack(t.id);
         if (armed === t.id) setArmed(null);
@@ -1418,13 +1504,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     const s = sectionAt(f);
     return [
       { title: `${fmtTime(f, rate)}${secOf(f) ? ` · ${secOf(f)}` : ""}` },
-      { label: "Placer la tête de lecture ici", onClick: () => seek(f) },
+      { label: tr("Placer la tête de lecture ici"), onClick: () => seek(f) },
       {
-        label: `Sélectionner ${secName(f)}`,
+        label: tr("Sélectionner {v1}", { v1: secName(f) }),
         onClick: () => setSel(s),
       },
       {
-        label: `Boucler sur ${secName(f)}`,
+        label: tr("Boucler sur {v1}", { v1: secName(f) }),
         onClick: () => {
           setSel(s);
           setLoop(true);
@@ -1434,8 +1520,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       ...(sel
         ? [
             {
-              label: "Annuler la sélection",
-              hint: "Échap",
+              label: tr("Annuler la sélection"),
+              hint: tr("Échap"),
               onClick: () => {
                 setSel(null);
                 setLoop(false);
@@ -1448,8 +1534,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const mixItems = (l: LaneDef): MenuItem[] => {
     const m = mixOf(l);
     return [
-      { label: "Muet", checked: m.muted, onClick: () => setLaneMix(l, { muted: !m.muted }) },
-      { label: "Solo", checked: m.solo, onClick: () => setLaneMix(l, { solo: !m.solo }) },
+      { label: tr("Muet"), checked: m.muted, onClick: () => setLaneMix(l, { muted: !m.muted }) },
+      { label: tr("Solo"), checked: m.solo, onClick: () => setLaneMix(l, { solo: !m.solo }) },
     ];
   };
   /** a track: per-section take choice, downloads, the track's own actions */
@@ -1459,7 +1545,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     const items: MenuItem[] = [{ title: `${t.singer.name} · ${voiceOf(t)}` }];
     if (t.mine)
       items.push({
-        label: "Enregistrer sur cette piste",
+        label: tr("Enregistrer sur cette piste"),
         checked: armed === t.id,
         onClick: () => setArmed(t.id),
       });
@@ -1469,23 +1555,26 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       const used = new Set(
         t.comp.segments.filter((x) => x.start < s.b && x.end > s.a).map((x) => x.take),
       );
-      items.push({ sep: true }, { title: `${secOf(f) || "Ce passage"} : quelle prise ?` });
+      items.push(
+        { sep: true },
+        { title: tr("{v1} : quelle prise ?", { v1: secOf(f) || "Ce passage" }) },
+      );
       for (const k of [...t.takes].sort((x, y) => y.n - x.n)) {
         if (k.startFrame >= s.b || k.startFrame + k.frames <= s.a) continue;
         const whole = k.startFrame <= s.a && k.startFrame + k.frames >= s.b;
         items.push({
-          label: `Prise ${k.n}${k.label ? ` · ${k.label}` : ""}`,
+          label: tr("Prise {n}{v2}", { n: k.n, v2: k.label ? ` · ${k.label}` : "" }),
           checked: used.size === 1 && used.has(k.id),
           hint: !whole
-            ? "couvre une partie"
+            ? tr("couvre une partie")
             : used.has(k.id) && used.size > 1
-              ? "en partie"
+              ? tr("en partie")
               : undefined,
           onClick: () => takeFor(t, k, s),
         });
       }
       items.push({
-        label: `Silence sur ${secName(f)}`,
+        label: tr("Silence sur {v1}", { v1: secName(f) }),
         onClick: () => saveComp(t, clearRange(t.comp, s.a, s.b), 0),
       });
     }
@@ -1493,18 +1582,18 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       items.push({ sep: true });
       if (t.comp.segments.some((x) => x.start < sel.b && x.end > sel.a))
         items.push({
-          label: "Dupliquer la sélection…",
+          label: tr("Dupliquer la sélection…"),
           disabled: rec !== "idle",
           onClick: () => setModal({ kind: "dup", track: t, a: sel.a, b: sel.b }),
         });
       items.push(
         {
-          label: "Silence sur la sélection",
+          label: tr("Silence sur la sélection"),
           onClick: () => saveComp(t, clearRange(t.comp, sel.a, sel.b), 0),
         },
         {
-          label: "Garder seulement la sélection",
-          hint: "silence partout ailleurs",
+          label: tr("Garder seulement la sélection"),
+          hint: tr("silence partout ailleurs"),
           onClick: () => keepOnly(t, sel),
         },
       );
@@ -1512,64 +1601,72 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     items.push({ sep: true });
     if (last)
       items.push({
-        label: `Télécharger la version validée v${last.n}`,
+        label: tr("Télécharger la version validée v{n}", { n: last.n }),
         href: `${last.url}?download=1`,
         download: true,
       });
     if (t.mine) {
       items.push(
         {
-          label: "Télécharger mon montage",
-          hint: "ce qu'on entend, WAV",
+          label: tr("Télécharger mon montage"),
+          hint: tr("ce qu'on entend, WAV"),
           disabled: !t.comp.segments.length,
           onClick: () => downloadComp(t),
         },
         {
-          label: "Projet Logic Pro",
-          hint: "guides, montage, prises, notes",
+          label: tr("Projet Logic Pro"),
+          hint: tr("guides, montage, prises, notes"),
           href: `/api/tracks/${t.id}/export?format=logic`,
           download: true,
           disabled: !t.takes?.length,
         },
         {
-          label: "Exporter prises + guides",
-          hint: "zip de WAV",
+          label: tr("Exporter prises + guides"),
+          hint: tr("zip de WAV"),
           href: `/api/tracks/${t.id}/export`,
           download: true,
         },
         { sep: true },
         {
-          label: open[t.id] ? "Cacher les prises" : "Afficher les prises",
+          label: open[t.id] ? tr("Cacher les prises") : tr("Afficher les prises"),
           onClick: () => setOpen({ ...open, [t.id]: !open[t.id] }),
         },
-        { label: "Importer une prise…", hint: "fichier audio", onClick: () => pickImport(t) },
         {
-          label: "Valider…",
+          label: tr("Importer une prise…"),
+          hint: tr("fichier audio"),
+          onClick: () => pickImport(t),
+        },
+        {
+          label: tr("Valider…"),
           disabled: !t.comp.segments.length || rec !== "idle",
           onClick: () => setModal({ kind: "validate", track: t }),
         },
       );
-      if (last) items.push({ label: "Retirer la validation", onClick: () => revokeLast(t) });
-      items.push({ label: "Supprimer la piste…", danger: true, onClick: () => askDeleteTrack(t) });
+      if (last) items.push({ label: tr("Retirer la validation"), onClick: () => revokeLast(t) });
+      items.push({
+        label: tr("Supprimer la piste…"),
+        danger: true,
+        onClick: () => askDeleteTrack(t),
+      });
     } else if (l.live && t.takes) {
       // an admin: someone else's work in progress
       items.push(
         {
-          label: `Télécharger le montage de ${t.singer.name}`,
-          hint: "ce qu'on entend, WAV",
+          label: tr("Télécharger le montage de {name}", { name: t.singer.name }),
+          hint: tr("ce qu'on entend, WAV"),
           disabled: !t.comp.segments.length,
           onClick: () => downloadComp(t),
         },
         {
-          label: "Projet Logic Pro",
-          hint: "guides, montage, prises, notes",
+          label: tr("Projet Logic Pro"),
+          hint: tr("guides, montage, prises, notes"),
           href: `/api/tracks/${t.id}/export?format=logic`,
           download: true,
           disabled: !t.takes.length,
         },
         {
-          label: "Exporter ses prises + guides",
-          hint: "zip de WAV",
+          label: tr("Exporter ses prises + guides"),
+          hint: tr("zip de WAV"),
           href: `/api/tracks/${t.id}/export`,
           download: true,
           disabled: !t.takes.length,
@@ -1578,18 +1675,20 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       items.push({ sep: true });
       if (t.takes.length)
         items.push({
-          label: open[t.id] ? "Cacher les prises" : `Afficher ses ${t.takes.length} prise(s)`,
+          label: open[t.id]
+            ? tr("Cacher les prises")
+            : tr("Afficher ses {length} prise(s)", { length: t.takes.length }),
           onClick: () => setOpen({ ...open, [t.id]: !open[t.id] }),
         });
       items.push(
         {
-          label: `Importer une prise pour ${t.singer.name}…`,
-          hint: "nouvelle prise, les siennes restent",
+          label: tr("Importer une prise pour {name}…", { name: t.singer.name }),
+          hint: tr("nouvelle prise, les siennes restent"),
           onClick: () => pickImport(t),
         },
         {
-          label: `Valider pour ${t.singer.name}…`,
-          hint: "son montage actuel",
+          label: tr("Valider pour {name}…", { name: t.singer.name }),
+          hint: tr("son montage actuel"),
           disabled: !t.comp.segments.length || rec !== "idle",
           onClick: () => setModal({ kind: "validate", track: t }),
         },
@@ -1599,68 +1698,74 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   };
   const takeItems = (l: LaneDef & { kind: "track" }, k: Take, f: number | null): MenuItem[] => {
     const t = l.track;
-    const items: MenuItem[] = [{ title: `Prise ${k.n}${k.label ? ` · ${k.label}` : ""}` }];
+    const items: MenuItem[] = [
+      { title: tr("Prise {n}{v2}", { n: k.n, v2: k.label ? ` · ${k.label}` : "" }) },
+    ];
     if (l.editable) {
       if (f !== null)
         items.push({
-          label: `Prendre pour ${secName(f)}`,
+          label: tr("Prendre pour {v1}", { v1: secName(f) }),
           onClick: () => takeFor(t, k, sectionAt(f)),
         });
       if (sel)
         items.push(
-          { label: "Prendre pour la sélection", onClick: () => takeFor(t, k, sel) },
+          { label: tr("Prendre pour la sélection"), onClick: () => takeFor(t, k, sel) },
           {
-            label: "Seulement la sélection",
-            hint: "silence partout ailleurs",
+            label: tr("Seulement la sélection"),
+            hint: tr("silence partout ailleurs"),
             onClick: () => onlyTake(t, k, sel),
           },
         );
       items.push(
-        { label: "Prendre sur toute sa durée", onClick: () => takeFor(t, k, { a: 0, b: frames }) },
+        {
+          label: tr("Prendre sur toute sa durée"),
+          onClick: () => takeFor(t, k, { a: 0, b: frames }),
+        },
         { sep: true },
         {
-          label: "Caler automatiquement",
-          hint: "affine autour de sa place actuelle",
+          label: tr("Caler automatiquement"),
+          hint: tr("affine autour de sa place actuelle"),
           onClick: () => void autoAlign(t, k),
         },
         {
-          label: "Déplacer la prise…",
-          hint: "en mesures, temps ou secondes",
+          label: tr("Déplacer la prise…"),
+          hint: tr("en mesures, temps ou secondes"),
           onClick: () => setModal({ kind: "move", track: t, take: k }),
         },
         {
-          label: moving === k.id ? "Arrêter de déplacer à la souris" : "Déplacer à la souris",
-          hint: "glisser la prise",
+          label:
+            moving === k.id ? tr("Arrêter de déplacer à la souris") : tr("Déplacer à la souris"),
+          hint: tr("glisser la prise"),
           onClick: () => setMoving(moving === k.id ? null : k.id),
         },
-        { label: "Décaler de 5 ms plus tôt", onClick: () => void nudge(t, k, -5) },
-        { label: "Décaler de 5 ms plus tard", onClick: () => void nudge(t, k, 5) },
+        { label: tr("Décaler de 5 ms plus tôt"), onClick: () => void nudge(t, k, -5) },
+        { label: tr("Décaler de 5 ms plus tard"), onClick: () => void nudge(t, k, 5) },
       );
     }
     items.push(
       { sep: true },
       {
-        label: `Télécharger la prise ${k.n}`,
-        hint: "WAV calé au début du morceau (Logic)",
+        label: tr("Télécharger la prise {n}", { n: k.n }),
+        hint: tr("WAV calé au début du morceau (Logic)"),
         href: `${k.url}?aligned=1&download=1`,
         download: true,
       },
       {
-        label: `Télécharger la prise ${k.n} brute`,
-        hint: "WAV, sans le silence avant",
+        label: tr("Télécharger la prise {n} brute", { n: k.n }),
+        hint: tr("WAV, sans le silence avant"),
         href: `${k.url}?download=1`,
         download: true,
       },
     );
     if (l.editable)
       items.push({
-        label: `Réimporter la prise ${k.n} corrigée…`,
-        hint: "p. ex. après Flex Pitch ; nouvelle prise",
+        label: tr("Réimporter la prise {n} corrigée…", { n: k.n }),
+        hint: tr("p. ex. après Flex Pitch ; nouvelle prise"),
         onClick: () => pickImport(t, k),
       });
     if (l.editable)
       items.push({
-        label: `Supprimer la prise ${k.n}…`,
+        label: tr("Supprimer la prise {n}…", { n: k.n }),
         danger: true,
         onClick: () => removeTake(t, k),
       });
@@ -1678,16 +1783,20 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         { title: l.ref.name },
         ...mixItems(l),
         { sep: true },
-        { label: `Télécharger « ${l.ref.name} »`, href: `${l.ref.url}?download=1`, download: true },
+        {
+          label: tr("Télécharger « {name} »", { name: l.ref.name }),
+          href: `${l.ref.url}?download=1`,
+          download: true,
+        },
         stemsItem,
       );
     else if (l.kind === "mix")
       items.push(
-        { title: `Mix principal v${l.mix.n}` },
+        { title: tr("Mix principal v{n}", { n: l.mix.n }) },
         ...mixItems(l),
         { sep: true },
         {
-          label: `Télécharger le mix v${l.mix.n}`,
+          label: tr("Télécharger le mix v{n}", { n: l.mix.n }),
           href: `${l.mix.url}?download=1`,
           download: true,
         },
@@ -1709,14 +1818,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       <div className="lane-ctl">
         <button
           className={`tog ${m.muted ? "on mute" : ""}`}
-          title="Muet"
+          title={tr("Muet")}
           onClick={() => setLaneMix(l, { muted: !m.muted })}
         >
           M
         </button>
         <button
           className={`tog ${m.solo ? "on solo" : ""}`}
-          title="Solo"
+          title={tr("Solo")}
           onClick={() => setLaneMix(l, { solo: !m.solo })}
         >
           S
@@ -1727,7 +1836,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           max={6}
           step={0.5}
           value={m.gainDb}
-          title={`Volume ${m.gainDb > 0 ? "+" : ""}${m.gainDb} dB${trim ? ` (niveau auto ${trim > 0 ? "+" : ""}${trim.toFixed(0)} dB)` : ""} — double-clic : 0`}
+          title={tr("Volume {v1}{gainDb} dB{v3} — double-clic : 0", {
+            v1: m.gainDb > 0 ? "+" : "",
+            gainDb: m.gainDb,
+            v3: trim ? ` (niveau auto ${trim > 0 ? "+" : ""}${trim.toFixed(0)} dB)` : "",
+          })}
           onChange={(e) => setLaneMix(l, { gainDb: Number(e.target.value) })}
           onDoubleClick={() => setLaneMix(l, { gainDb: 0 })}
         />
@@ -1738,7 +1851,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           max={1}
           step={0.05}
           value={m.pan}
-          title={`Panoramique ${m.pan === 0 ? "centre" : m.pan < 0 ? `G ${Math.round(-m.pan * 100)}` : `D ${Math.round(m.pan * 100)}`} (double-clic : centre)`}
+          title={tr("Panoramique {v1} (double-clic : centre)", {
+            v1:
+              m.pan === 0
+                ? "centre"
+                : m.pan < 0
+                  ? `G ${Math.round(-m.pan * 100)}`
+                  : `D ${Math.round(m.pan * 100)}`,
+          })}
           onChange={(e) => setLaneMix(l, { pan: Number(e.target.value) })}
           onDoubleClick={() => setLaneMix(l, { pan: 0 })}
         />
@@ -1746,12 +1866,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           className={`tog fx ${fxOn && prefs.effects ? "on" : ""} ${prefs.effects ? "" : "bypassed"} ${fxOpen === l.id ? "open" : ""}`}
           title={
             prefs.effects
-              ? "Effets d'écoute (EQ, compression, réverbe)"
-              : "Effets coupés (bouton ✨ Effets)"
+              ? tr("Effets d'écoute (EQ, compression, réverbe)")
+              : tr("Effets coupés (bouton ✨ Effets)")
           }
           onClick={() => setFxOpen(fxOpen === l.id ? null : l.id)}
         >
-          FX
+          {tr("FX")}
         </button>
       </div>
     );
@@ -1761,8 +1881,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       <div className={`lane fx-row ${prefs.effects ? "" : "bypassed"}`}>
         {!prefs.effects && (
           <span className="bypass-note">
-            Effets coupés pour tout le studio (✨ Effets) : ces réglages s'appliqueront quand tu les
-            rallumeras.
+            {tr(
+              "Effets coupés pour tout le studio (✨ Effets) : ces réglages s'appliqueront quand tu les rallumeras.",
+            )}
           </span>
         )}
         <LaneFxPanel
@@ -1802,11 +1923,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     return [
       { title: who.singer.name },
       {
-        label: folded[sid] ? "Déplier ses pistes" : "Replier ses pistes",
+        label: folded[sid] ? tr("Déplier ses pistes") : tr("Replier ses pistes"),
         onClick: () => setFolded({ ...folded, [sid]: !folded[sid] }),
       },
       {
-        label: allMuted ? "Rallumer toutes ses pistes" : "Couper toutes ses pistes",
+        label: allMuted ? tr("Rallumer toutes ses pistes") : tr("Couper toutes ses pistes"),
         onClick: () => {
           const n = { ...mixState };
           for (const x of ls) n[x.id] = { ...mixOf(x), muted: !allMuted };
@@ -1816,10 +1937,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       },
       { sep: true },
       {
-        label: "Replier tout le monde sauf moi",
+        label: tr("Replier tout le monde sauf moi"),
         onClick: () => setFolded(Object.fromEntries(people.map((p) => [p, p !== mineId]))),
       },
-      { label: "Tout déplier", onClick: () => setFolded({}) },
+      { label: tr("Tout déplier"), onClick: () => setFolded({}) },
     ];
   };
   const personRow = (t: Track) => {
@@ -1840,7 +1961,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       >
         <button
           className="fold"
-          title={isFolded ? "Déplier ses pistes" : "Replier ses pistes"}
+          title={isFolded ? tr("Déplier ses pistes") : tr("Replier ses pistes")}
           aria-expanded={!isFolded}
           onClick={() => setFolded({ ...folded, [sid]: !isFolded })}
         >
@@ -1848,13 +1969,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         </button>
         {singerChip(t)}
         <span className="muted small">
-          {t.mine ? "moi · " : ""}
-          {ls.length} piste{ls.length > 1 ? "s" : ""}
+          {t.mine ? tr("moi · ") : ""}
+          {ls.length} {tr("piste")}
+          {ls.length > 1 ? "s" : ""}
           {isFolded ? ` : ${voices}` : ""}
         </span>
         <button
           className={`tog ${allMuted ? "on mute" : ""}`}
-          title={allMuted ? "Rallumer toutes ses pistes" : "Couper toutes ses pistes"}
+          title={allMuted ? tr("Rallumer toutes ses pistes") : tr("Couper toutes ses pistes")}
           onClick={() => {
             const n = { ...mixState };
             for (const x of ls) n[x.id] = { ...mixOf(x), muted: !allMuted };
@@ -1893,14 +2015,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           e.preventDefault();
           openMenu(e, [
             { title: g },
-            { label: isFolded ? "Déplier" : "Replier", onClick: toggle },
-            { label: allMuted ? "Tout rallumer" : "Tout couper", onClick: muteAll },
+            { label: isFolded ? tr("Déplier") : tr("Replier"), onClick: toggle },
+            { label: allMuted ? tr("Tout rallumer") : tr("Tout couper"), onClick: muteAll },
           ]);
         }}
       >
         <button
           className="fold"
-          title={isFolded ? "Déplier" : "Replier"}
+          title={isFolded ? tr("Déplier") : tr("Replier")}
           aria-expanded={!isFolded}
           onClick={toggle}
         >
@@ -1908,12 +2030,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         </button>
         <strong className="small">{g}</strong>
         <span className="muted small">
-          {ls.length} pistes{heard ? ` · ${heard} allumée${heard > 1 ? "s" : ""}` : ""}
+          {ls.length} {tr("pistes")}
+          {heard ? tr(" · {heard} allumée{v2}", { heard, v2: heard > 1 ? "s" : "" }) : ""}
           {isFolded ? ` : ${names}` : ""}
         </span>
         <button
           className={`tog ${allMuted ? "on mute" : ""}`}
-          title={allMuted ? "Tout rallumer" : "Tout couper"}
+          title={allMuted ? tr("Tout rallumer") : tr("Tout couper")}
           onClick={muteAll}
         >
           M
@@ -1930,23 +2053,23 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   return (
     <div className="studio">
       <div className="studio-head">
-        <a href="#/" className="back" title="Morceaux">
+        <a href="#/" className="back" title={tr("Morceaux")}>
           ←
         </a>
         <h1>{full.project.title}</h1>
-        {me.admin && <span className="badge">admin</span>}
+        {me.admin && <span className="badge">{tr("admin")}</span>}
         <button
           className="btn small"
-          title="Recharger (voix validées par les autres, nouveau mix)"
+          title={tr("Recharger (voix validées par les autres, nouveau mix)")}
           disabled={rec !== "idle"}
           onClick={() =>
             reload().then(
-              () => setStatus("À jour"),
+              () => setStatus(tr("À jour")),
               (x: Error) => setErr(x.message),
             )
           }
         >
-          ↻ Actualiser
+          {tr("↻ Actualiser")}
         </button>
       </div>
 
@@ -1954,7 +2077,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         <div className="tgroup">
           <button
             className="btn icon"
-            title="Au début (Origine)"
+            title={tr("Au début (Origine)")}
             onClick={toStart}
             disabled={rec !== "idle"}
           >
@@ -1962,7 +2085,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           </button>
           <button
             className="btn icon"
-            title="Reculer de 5 s (←, Maj : 1 s)"
+            title={tr("Reculer de 5 s (←, Maj : 1 s)")}
             onClick={() => jump(-5)}
             disabled={rec !== "idle"}
           >
@@ -1970,7 +2093,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           </button>
           <button
             className="btn icon main"
-            title="Lecture / pause (Espace)"
+            title={tr("Lecture / pause (Espace)")}
             onClick={() => (rec === "rec" ? void stopRec() : void play())}
             disabled={rec === "saving"}
           >
@@ -1978,7 +2101,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           </button>
           <button
             className="btn icon"
-            title="Stop : retour au point de départ (Entrée)"
+            title={tr("Stop : retour au point de départ (Entrée)")}
             onClick={stop}
             disabled={rec === "saving"}
           >
@@ -1986,7 +2109,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           </button>
           <button
             className="btn icon"
-            title="Avancer de 5 s (→, Maj : 1 s)"
+            title={tr("Avancer de 5 s (→, Maj : 1 s)")}
             onClick={() => jump(5)}
             disabled={rec !== "idle"}
           >
@@ -1994,11 +2117,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           </button>
           <button
             className={`btn rec ${rec === "rec" ? "on" : ""}`}
-            title="Enregistrer (R)"
+            title={tr("Enregistrer (R)")}
             onClick={() => (rec === "rec" ? void stopRec() : void startRec())}
             disabled={rec === "saving"}
           >
-            {rec === "rec" ? "■ Stop" : "● Enregistrer"}
+            {rec === "rec" ? tr("■ Stop") : tr("● Enregistrer")}
           </button>
           <span className="clock" ref={timeRef}>
             0:00.0
@@ -2008,23 +2131,23 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           <button
             className={`btn small ${loop ? "selected" : ""}`}
             onClick={toggleLoop}
-            title="Boucler la sélection, ou la section en cours (L)"
+            title={tr("Boucler la sélection, ou la section en cours (L)")}
           >
-            ⟲ Boucle
+            {tr("⟲ Boucle")}
           </button>
           <button
             className={`btn small ${prefs.countIn ? "selected" : ""}`}
             onClick={() => setPrefs({ countIn: !prefs.countIn })}
-            title="Une mesure de clics avant d'enregistrer, au tempo de l'endroit"
+            title={tr("Une mesure de clics avant d'enregistrer, au tempo de l'endroit")}
           >
-            🥁 Décompte
+            {tr("🥁 Décompte")}
           </button>
           <button
             className={`btn small ${prefs.noteCue ? "selected" : ""}`}
             onClick={() => setPrefs({ noteCue: !prefs.noteCue })}
-            title="Joue ta première note (au piano) avant le décompte"
+            title={tr("Joue ta première note (au piano) avant le décompte")}
           >
-            🎵 Note de départ
+            {tr("🎵 Note de départ")}
           </button>
           <button
             className={`btn small ${prefs.effects ? "selected" : ""}`}
@@ -2032,14 +2155,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               setPrefs({ effects: !prefs.effects });
               if (!prefs.effects) setWarn("");
             }}
-            title="Tous les effets d'écoute (EQ, compression, réverbe, limiteur). Coupés : plus léger pour l'ordinateur, le calage ne change pas."
+            title={tr(
+              "Tous les effets d'écoute (EQ, compression, réverbe, limiteur). Coupés : plus léger pour l'ordinateur, le calage ne change pas.",
+            )}
           >
-            ✨ Effets {prefs.effects ? "" : "coupés"}
+            {tr("✨ Effets")} {prefs.effects ? "" : tr("coupés")}
           </button>
           {clickLanes.length > 0 && (
             <button
               className={`btn small ${clickLanes.every((l) => !mixOf(l).muted) ? "selected" : ""}`}
-              title="Clic pendant tout le morceau"
+              title={tr("Clic pendant tout le morceau")}
               onClick={() => {
                 const on = clickLanes.every((l) => !mixOf(l).muted);
                 const n = { ...mixState };
@@ -2048,7 +2173,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 saveJson(mixKey, n);
               }}
             >
-              🥁 Clic
+              {tr("🥁 Clic")}
             </button>
           )}
         </div>
@@ -2056,42 +2181,47 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           <button
             className="btn small"
             onClick={() => setModal({ kind: "downloads" })}
-            title="Guides, voix validées, mix, tes prises : tout ce que tu peux télécharger"
+            title={tr("Guides, voix validées, mix, tes prises : tout ce que tu peux télécharger")}
           >
-            ⤓ Télécharger
+            {tr("⤓ Télécharger")}
           </button>
           <span className="zoom">
             <button
               className="btn small"
               onClick={() => zoom(0.66)}
-              title="Zoom avant (Ctrl+molette)"
+              title={tr("Zoom avant (Ctrl+molette)")}
             >
               +
             </button>
-            <button className="btn small" onClick={() => zoom(1.5)} title="Zoom arrière">
+            <button className="btn small" onClick={() => zoom(1.5)} title={tr("Zoom arrière")}>
               −
             </button>
-            <button className="btn small" onClick={fit} title="Tout voir">
+            <button className="btn small" onClick={fit} title={tr("Tout voir")}>
               ⤢
             </button>
           </span>
           <span className="meters">
-            <span className="mlabel">micro</span>
-            <span className="mini-meter" title="Niveau du micro">
+            <span className="mlabel">{tr("micro")}</span>
+            <span className="mini-meter" title={tr("Niveau du micro")}>
               <span ref={levelRef} />
             </span>
-            {clipLive && <span className="badge clip">⚠ sature</span>}
+            {clipLive && <span className="badge clip">{tr("⚠ sature")}</span>}
             {gateLive && (
               <span className="badge clip" title={GATE_TEXT}>
-                ⚠ anomalie du signal micro
+                {tr("⚠ anomalie du signal micro")}
               </span>
             )}
           </span>
         </div>
         <div className="hint">
           {sel
-            ? `Sélection ${fmtTime(sel.a, rate)} → ${fmtTime(sel.b, rate)} : l'enregistrement remplace ce passage · ⧉ sur ta piste : le dupliquer plus loin. Échap : annuler.`
-            : "Glisse sur la règle pour choisir un passage. Clic droit (ou appui long) : menu de l'endroit · Bande du haut : glisse le cadre pour avancer · 🔍 ou Ctrl+molette : zoom · Maj+molette : défiler · Espace : lecture/pause · Entrée : stop · ←/→ : 5 s · L : boucle · R : enregistrer"}
+            ? tr(
+                "Sélection {v1} → {v2} : l'enregistrement remplace ce passage · ⧉ sur ta piste : le dupliquer plus loin. Échap : annuler.",
+                { v1: fmtTime(sel.a, rate), v2: fmtTime(sel.b, rate) },
+              )
+            : tr(
+                "Glisse sur la règle pour choisir un passage. Clic droit (ou appui long) : menu de l'endroit · Bande du haut : glisse le cadre pour avancer · 🔍 ou Ctrl+molette : zoom · Maj+molette : défiler · Espace : lecture/pause · Entrée : stop · ←/→ : 5 s · L : boucle · R : enregistrer",
+              )}
         </div>
         <div className="cue" ref={cueRef} style={{ display: "none" }} />
       </div>
@@ -2106,7 +2236,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               className="btn small"
               onClick={() => void pending.retry().catch((x: Error) => setErr(x.message))}
             >
-              Réessayer l'envoi
+              {tr("Réessayer l'envoi")}
             </button>
           )}
           <button className="x" onClick={() => (setErr(""), setStatus(""), setWarn(""))}>
@@ -2118,7 +2248,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       <div className="lanes card" ref={lanesRef}>
         <div className="lane overview">
           <div className="lane-head">
-            <label className="zoom-slider" title="Zoom (aussi Ctrl+molette)">
+            <label className="zoom-slider" title={tr("Zoom (aussi Ctrl+molette)")}>
               🔍
               <input
                 type="range"
@@ -2132,7 +2262,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           <TimeCanvas
             view={{ start: 0, fpp: frames / canvasW() }}
             height={OVERVIEW_H}
-            title="Vue d'ensemble : glisse le cadre pour avancer dans le morceau, clique pour y aller"
+            title={tr(
+              "Vue d'ensemble : glisse le cadre pour avancer dans le morceau, clique pour y aller",
+            )}
             deps={[meta.markers, meta.bonusFrom, sel, frames, view.start, view.fpp]}
             draw={(g, w, h) => drawOverview(g, w, h, frames, meta.markers, view, w, sel)}
             onClick={(f) => centerOn(f)}
@@ -2164,9 +2296,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 className="markers"
                 value=""
                 onChange={(e) => seek(Number(e.target.value), "left")}
-                title="Aller à"
+                title={tr("Aller à")}
               >
-                <option value="">Aller à…</option>
+                <option value="">{tr("Aller à…")}</option>
                 {meta.markers.map((m, i) => (
                   <option key={i} value={m.frame}>
                     {m.label}
@@ -2232,7 +2364,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                           <a
                             href={`${l.mix.url}?download=1`}
                             className="dl"
-                            title="Télécharger le mix"
+                            title={tr("Télécharger le mix")}
                           >
                             ⤓
                           </a>
@@ -2241,7 +2373,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                           <a
                             href={`${l.ref.url}?download=1`}
                             className="dl"
-                            title={`Télécharger « ${l.ref.name} »`}
+                            title={tr("Télécharger « {name} »", { name: l.ref.name })}
                           >
                             ⤓
                           </a>
@@ -2305,7 +2437,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                       {t.mine && (
                         <button
                           className={`arm ${isArmed ? "on" : ""}`}
-                          title="Piste à enregistrer"
+                          title={tr("Piste à enregistrer")}
                           onClick={() => setArmed(isArmed ? null : t.id)}
                         >
                           ●
@@ -2316,14 +2448,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                       {last ? (
                         <span
                           className={`badge ${modified ? "warn" : "ok"}`}
-                          title={`${modified ? "Modifiée depuis la validation" : "Validée"}${last.note ? ` : ${last.note}` : ""}`}
+                          title={`${modified ? tr("Modifiée depuis la validation") : tr("Validée")}${last.note ? ` : ${last.note}` : ""}`}
                         >
                           v{last.n}
                           {modified ? "*" : "✓"}
                         </span>
                       ) : (
                         l.live && (
-                          <span className="badge" title="Pas encore validée">
+                          <span className="badge" title={tr("Pas encore validée")}>
                             …
                           </span>
                         )
@@ -2334,7 +2466,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                       {l.live && !t.mine && (
                         <button
                           className={`tog ${expanded ? "on" : ""}`}
-                          title="Prises"
+                          title={tr("Prises")}
                           onClick={() => setOpen({ ...open, [t.id]: !expanded })}
                         >
                           {t.takes?.length ?? 0}▾
@@ -2345,7 +2477,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                       <div className="lane-actions">
                         <button
                           className={`tog takes ${expanded ? "on" : ""}`}
-                          title={`${t.takes?.length ?? 0} prise(s) : afficher / cacher`}
+                          title={tr("{v1} prise(s) : afficher / cacher", {
+                            v1: t.takes?.length ?? 0,
+                          })}
                           onClick={() => setOpen({ ...open, [t.id]: !expanded })}
                         >
                           {t.takes?.length ?? 0} {expanded ? "▴" : "▾"}
@@ -2355,11 +2489,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                           disabled={!t.comp.segments.length || rec !== "idle"}
                           onClick={() => setModal({ kind: "validate", track: t })}
                         >
-                          ✓ Valider
+                          {tr("✓ Valider")}
                         </button>
                         <button
                           className="btn small"
-                          title="Importer une prise (fichier audio, p. ex. corrigé dans Logic)"
+                          title={tr(
+                            "Importer une prise (fichier audio, p. ex. corrigé dans Logic)",
+                          )}
                           onClick={() => pickImport(t)}
                         >
                           ⤒
@@ -2367,14 +2503,18 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                         <a
                           className="btn small"
                           href={`/api/tracks/${t.id}/export`}
-                          title="Télécharger toutes mes prises + les guides (zip, calés au début du morceau) pour Logic ou un autre logiciel"
+                          title={tr(
+                            "Télécharger toutes mes prises + les guides (zip, calés au début du morceau) pour Logic ou un autre logiciel",
+                          )}
                         >
                           ⤓
                         </a>
                         {sel && t.comp.segments.some((s) => s.start < sel.b && s.end > sel.a) && (
                           <button
                             className="btn small"
-                            title="Dupliquer la sélection plus loin sur cette piste (calé sur les mesures)"
+                            title={tr(
+                              "Dupliquer la sélection plus loin sur cette piste (calé sur les mesures)",
+                            )}
                             disabled={rec !== "idle"}
                             onClick={() => setModal({ kind: "dup", track: t, a: sel.a, b: sel.b })}
                           >
@@ -2384,7 +2524,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                         {sel && t.comp.segments.length > 0 && (
                           <button
                             className="btn small"
-                            title="Silence sur la sélection"
+                            title={tr("Silence sur la sélection")}
                             onClick={() => saveComp(t, clearRange(t.comp, sel.a, sel.b), 0)}
                           >
                             ⌫
@@ -2392,7 +2532,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                         )}
                         <button
                           className="btn small"
-                          title="Plus d'actions (aussi : clic droit sur la piste)"
+                          title={tr("Plus d'actions (aussi : clic droit sur la piste)")}
                           onClick={(e) =>
                             setMenu({
                               x: 0,
@@ -2404,7 +2544,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                                 {
                                   node: (
                                     <label className="check">
-                                      Fondu entre prises
+                                      {tr("Fondu entre prises")}
                                       <input
                                         type="number"
                                         min={0}
@@ -2421,7 +2561,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                                           })
                                         }
                                       />
-                                      ms
+                                      {tr("ms")}
                                     </label>
                                   ),
                                 },
@@ -2490,15 +2630,20 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                           <div className="lane-head" onContextMenu={headMenu(l, k)}>
                             <div className="lane-title">
                               <span className="dot" style={{ background: takeColor(k.n) }} />
-                              Prise {k.n}
+                              {tr("Prise")} {k.n}
                               {k.label ? ` · ${k.label}` : ""}
-                              {k.source === "import" && <span className="badge">import</span>}
+                              {k.source === "import" && (
+                                <span className="badge">{tr("import")}</span>
+                              )}
                               {k.addedBy && (
-                                <span className="badge" title={`Ajoutée par ${k.addedBy}`}>
-                                  par {k.addedBy}
+                                <span
+                                  className="badge"
+                                  title={tr("Ajoutée par {addedBy}", { addedBy: k.addedBy })}
+                                >
+                                  {tr("par")} {k.addedBy}
                                 </span>
                               )}
-                              {k.source === "copy" && <span className="badge">copie</span>}
+                              {k.source === "copy" && <span className="badge">{tr("copie")}</span>}
                               {vd && vd.kind !== "ok" && (
                                 <span
                                   className={`badge ${vd.kind === "clip" ? "clip" : "warn"}`}
@@ -2514,8 +2659,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                                   className={`tog ${moving === k.id ? "on" : ""}`}
                                   title={
                                     moving === k.id
-                                      ? "Glisser la prise la déplace (clic pour arrêter)"
-                                      : "Déplacer la prise à la souris : glisse-la, puis 🧲 pour la caler"
+                                      ? tr("Glisser la prise la déplace (clic pour arrêter)")
+                                      : tr(
+                                          "Déplacer la prise à la souris : glisse-la, puis 🧲 pour la caler",
+                                        )
                                   }
                                   onClick={() => setMoving(moving === k.id ? null : k.id)}
                                 >
@@ -2523,28 +2670,30 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                                 </button>
                                 <button
                                   className="tog"
-                                  title="Caler automatiquement (affine autour de sa place actuelle)"
+                                  title={tr(
+                                    "Caler automatiquement (affine autour de sa place actuelle)",
+                                  )}
                                   onClick={() => void autoAlign(t, k)}
                                 >
                                   🧲
                                 </button>
                                 <button
                                   className="tog"
-                                  title="Décaler de 5 ms plus tôt (Maj : 1 ms)"
+                                  title={tr("Décaler de 5 ms plus tôt (Maj : 1 ms)")}
                                   onClick={(e) => void nudge(t, k, e.shiftKey ? -1 : -5)}
                                 >
                                   ◀
                                 </button>
                                 <button
                                   className="tog"
-                                  title="Décaler de 5 ms plus tard (Maj : 1 ms)"
+                                  title={tr("Décaler de 5 ms plus tard (Maj : 1 ms)")}
                                   onClick={(e) => void nudge(t, k, e.shiftKey ? 1 : 5)}
                                 >
                                   ▶
                                 </button>
                                 <button
                                   className="tog"
-                                  title="Supprimer la prise"
+                                  title={tr("Supprimer la prise")}
                                   onClick={() => removeTake(t, k)}
                                 >
                                   ✕
@@ -2584,7 +2733,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                             }
                             title={
                               l.editable
-                                ? `Clic : prendre cette prise pour ${markersSorted.length ? "la section" : "ce passage"} · Glisser : prendre la zone glissée · Clic droit : plus de choix`
+                                ? tr(
+                                    "Clic : prendre cette prise pour {v1} · Glisser : prendre la zone glissée · Clic droit : plus de choix",
+                                    { v1: markersSorted.length ? "la section" : "ce passage" },
+                                  )
                                 : undefined
                             }
                             onClick={
@@ -2613,7 +2765,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                                     if (Math.abs(d) > rate * 0.001) {
                                       void moveTake(t, k, k.startFrame + d);
                                       setStatus(
-                                        `Prise ${k.n} déplacée de ${(d / rate).toFixed(2)} s. 🧲 pour la caler précisément.`,
+                                        tr(
+                                          "Prise {n} déplacée de {v2} s. 🧲 pour la caler précisément.",
+                                          { n: k.n, v2: (d / rate).toFixed(2) },
+                                        ),
                                       );
                                     }
                                   }
@@ -2646,18 +2801,18 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             <div className="lane-head">
               <div className="lane-title">
                 <span className="icon">🎚</span>
-                <span className="name">Master (ton écoute)</span>
+                <span className="name">{tr("Master (ton écoute)")}</span>
               </div>
               <div className="lane-ctl">
-                <span className="mini-meter out" title="Sortie">
+                <span className="mini-meter out" title={tr("Sortie")}>
                   <span ref={outRef} />
                 </span>
                 <button
                   className={`tog fx on ${fxOpen === "master" ? "open" : ""}`}
                   onClick={() => setFxOpen(fxOpen === "master" ? null : "master")}
-                  title="EQ, compression, limiteur, réverbe"
+                  title={tr("EQ, compression, limiteur, réverbe")}
                 >
-                  FX
+                  {tr("FX")}
                 </button>
               </div>
             </div>
@@ -2666,12 +2821,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 <MasterPanel m={masterFx} preset={MASTER_DEFAULT} onChange={setMaster} />
               ) : (
                 <span className="muted small">
-                  {prefs.effects ? "" : "✨ Effets coupés (rien n'est calculé) — "}EQ{" "}
-                  {masterFx.low || masterFx.mid || masterFx.high ? "réglée" : "à plat"} ·
-                  compression {Math.round(masterFx.glue * 100)} % · limiteur{" "}
-                  {masterFx.limiter ? "actif" : "coupé"} · réverbe {masterFx.rev > 0 ? "+" : ""}
-                  {masterFx.rev} dB — effets d'écoute seulement : les prises et les exports restent
-                  bruts.
+                  {prefs.effects ? "" : tr("✨ Effets coupés (rien n'est calculé) — ")}
+                  {tr("EQ")}{" "}
+                  {masterFx.low || masterFx.mid || masterFx.high ? tr("réglée") : tr("à plat")}{" "}
+                  {tr("· compression")} {Math.round(masterFx.glue * 100)} {tr("% · limiteur")}{" "}
+                  {masterFx.limiter ? tr("actif") : tr("coupé")} {tr("· réverbe")}{" "}
+                  {masterFx.rev > 0 ? "+" : ""}
+                  {masterFx.rev}{" "}
+                  {tr("dB — effets d'écoute seulement : les prises et les exports restent bruts.")}
                 </span>
               )}
             </div>
@@ -2682,11 +2839,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
 
       <div className="studio-foot">
         <button className="btn accent" onClick={() => setModal({ kind: "add" })}>
-          + Ma voix
+          {tr("+ Ma voix")}
         </button>
         <span className="muted small">
-          Chaque voix validée apparaît chez les autres, coupée par défaut (bouton M). Ton mix
-          d'écoute est gardé sur cet appareil.
+          {tr(
+            "Chaque voix validée apparaît chez les autres, coupée par défaut (bouton M). Ton mix d'écoute est gardé sur cet appareil.",
+          )}
         </span>
       </div>
 
@@ -2704,14 +2862,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       />
 
       {modal?.kind === "add" && (
-        <Modal title="Quelle voix chantes-tu ?" onClose={() => setModal(null)}>
+        <Modal title={tr("Quelle voix chantes-tu ?")} onClose={() => setModal(null)}>
           <label>
-            Précision (facultatif)
+            {tr("Précision (facultatif)")}
             <input
               value={trackLabel}
               onChange={(e) => setTrackLabel(e.target.value)}
               maxLength={40}
-              placeholder="ex. octave du dessous, doublure…"
+              placeholder={tr("ex. octave du dessous, doublure…")}
             />
           </label>
           <div className="chips">
@@ -2729,7 +2887,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                     setArmed(track.id);
                     setModal(null);
                     setStatus(
-                      `« ${p.name} » ajoutée : choisis un passage (ou pas) et appuie sur ● Enregistrer.`,
+                      tr(
+                        "« {name} » ajoutée : choisis un passage (ou pas) et appuie sur ● Enregistrer.",
+                        { name: p.name },
+                      ),
                     );
                   } catch (x) {
                     setErr((x as Error).message);
@@ -2741,7 +2902,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             ))}
           </div>
           <p className="muted small">
-            Tu peux chanter une voix déjà prise par quelqu'un : ça fait des doublures.{" "}
+            {tr("Tu peux chanter une voix déjà prise par quelqu'un : ça fait des doublures.")}{" "}
             <TutoLink ep={6} />
           </p>
         </Modal>
@@ -2756,7 +2917,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           onOk={async (d) => {
             await moveTake(modal.track, modal.take, modal.take.startFrame + d);
             setStatus(
-              `Prise ${modal.take.n} déplacée de ${(d / rate).toFixed(2)} s. 🧲 pour la caler précisément.`,
+              tr("Prise {n} déplacée de {v2} s. 🧲 pour la caler précisément.", {
+                n: modal.take.n,
+                v2: (d / rate).toFixed(2),
+              }),
             );
           }}
         />
@@ -2775,45 +2939,50 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         />
       )}
       {modal?.kind === "downloads" && (
-        <Modal title="Télécharger" onClose={() => setModal(null)}>
+        <Modal title={tr("Télécharger")} onClose={() => setModal(null)}>
           <div className="dl-list">
             <button className="btn accent" onClick={() => void downloadMyMix()}>
-              ⤓ Mon mix (WAV)
+              {tr("⤓ Mon mix (WAV)")}
             </button>
             <span className="muted">
-              Ce que tu entends, exactement : pistes allumées ou en solo, volumes, panoramiques,
-              effets et master, du début à la fin du morceau, en stéréo.
+              {tr(
+                "Ce que tu entends, exactement : pistes allumées ou en solo, volumes, panoramiques, effets et master, du début à la fin du morceau, en stéréo.",
+              )}
             </span>
             <a className="btn accent" href={`/api/projects/${pid}/stems`} download>
-              ⤓ Tout en un zip
+              {tr("⤓ Tout en un zip")}
             </a>
             <span className="muted">
-              Les guides{full.tracks.some((t) => t.versions.length) ? ", les voix validées" : ""}
-              {mixes.length ? " et le dernier mix" : ""}, tous calés au début du morceau : posés au
-              début d'un projet Logic, Audacity ou GarageBand, ils tombent ensemble.
+              {tr("Les guides")}
+              {full.tracks.some((t) => t.versions.length) ? tr(", les voix validées") : ""}
+              {mixes.length ? tr(" et le dernier mix") : ""}
+              {tr(
+                ", tous calés au début du morceau : posés au début d'un projet Logic, Audacity ou GarageBand, ils tombent ensemble.",
+              )}
             </span>
             <a className="btn accent" href={`/api/projects/${pid}/logic`} download>
-              ⤓ Projet Logic Pro
+              {tr("⤓ Projet Logic Pro")}
             </a>
             <span className="muted">
-              La même chose, déjà rangée dans un projet Logic Pro (tempo, marqueurs, une piste par
-              guide et par voix, les notes de chaque voix en MIDI). Dézippe-le et ouvre le fichier
-              .logicx. Les volumes, mutes et effets ne sont pas repris.
+              {tr(
+                "La même chose, déjà rangée dans un projet Logic Pro (tempo, marqueurs, une piste par guide et par voix, les notes de chaque voix en MIDI). Dézippe-le et ouvre le fichier .logicx. Les volumes, mutes et effets ne sont pas repris.",
+              )}
             </span>
-            <h3>Guides</h3>
+            <h3>{tr("Guides")}</h3>
             {full.refs.map((r) => (
               <a key={r.id} href={`${r.url}?download=1`} download>
                 {KIND_ICON[r.kind] ?? "🎵"} {r.name}
               </a>
             ))}
-            {mixes.length > 0 && <h3>Mix principal</h3>}
+            {mixes.length > 0 && <h3>{tr("Mix principal")}</h3>}
             {[...mixes].reverse().map((x) => (
               <a key={x.id} href={`${x.url}?download=1`} download>
-                🎚 Mix v{x.n}
+                {tr("🎚 Mix v")}
+                {x.n}
                 {x.notes ? ` · ${x.notes}` : ""}
               </a>
             ))}
-            {full.tracks.some((t) => t.versions.length) && <h3>Voix validées</h3>}
+            {full.tracks.some((t) => t.versions.length) && <h3>{tr("Voix validées")}</h3>}
             {full.tracks
               .filter((t) => t.versions.length)
               .map((t) => {
@@ -2825,7 +2994,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 );
               })}
             {me.admin && full.tracks.some((t) => !t.mine && t.takes?.length) && (
-              <h3>Prises de tout le monde (admin)</h3>
+              <h3>{tr("Prises de tout le monde (admin)")}</h3>
             )}
             {me.admin &&
               full.tracks
@@ -2833,7 +3002,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 .map((t) => (
                   <div key={t.id} className="row">
                     <span>
-                      {t.singer.name} · {voiceOf(t)} ({t.takes!.length} prise
+                      {t.singer.name} · {voiceOf(t)} ({t.takes!.length} {tr("prise")}
                       {t.takes!.length > 1 ? "s" : ""})
                     </span>
                     <button
@@ -2841,21 +3010,21 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                       disabled={!t.comp.segments.length}
                       onClick={() => downloadComp(t)}
                     >
-                      son montage (WAV)
+                      {tr("son montage (WAV)")}
                     </button>
                     <a
                       className="btn small"
                       href={`/api/tracks/${t.id}/export?format=logic`}
                       download
                     >
-                      projet Logic
+                      {tr("projet Logic")}
                     </a>
                     <a className="btn small" href={`/api/tracks/${t.id}/export`} download>
-                      ses prises + guides (zip)
+                      {tr("ses prises + guides (zip)")}
                     </a>
                   </div>
                 ))}
-            {myTracks.length > 0 && <h3>Mes pistes</h3>}
+            {myTracks.length > 0 && <h3>{tr("Mes pistes")}</h3>}
             {myTracks.map((t) => (
               <div key={t.id} className="row">
                 <button
@@ -2863,7 +3032,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                   disabled={!t.comp.segments.length}
                   onClick={() => downloadComp(t)}
                 >
-                  {voiceOf(t)} : mon montage (WAV)
+                  {voiceOf(t)} {tr(": mon montage (WAV)")}
                 </button>
                 {t.takes?.length ? (
                   <a
@@ -2871,18 +3040,19 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                     href={`/api/tracks/${t.id}/export?format=logic`}
                     download
                   >
-                    projet Logic Pro (prises, montage, guides)
+                    {tr("projet Logic Pro (prises, montage, guides)")}
                   </a>
                 ) : null}
                 <a className="btn small" href={`/api/tracks/${t.id}/export`} download>
-                  toutes mes prises + guides (zip de WAV)
+                  {tr("toutes mes prises + guides (zip de WAV)")}
                 </a>
               </div>
             ))}
           </div>
           <p className="muted small">
-            Astuce : clic droit (ou appui long) sur une piste ou une prise pour la télécharger
-            seule.
+            {tr(
+              "Astuce : clic droit (ou appui long) sur une piste ou une prise pour la télécharger seule.",
+            )}
           </p>
         </Modal>
       )}
@@ -2910,10 +3080,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 setModal(null);
               }}
             >
-              Oui
+              {tr("Oui")}
             </button>
             <button className="btn" onClick={() => setModal(null)}>
-              Annuler
+              {tr("Annuler")}
             </button>
           </div>
         </Modal>
@@ -2937,9 +3107,9 @@ function MoveModal(p: {
   const size = unit === "bar" ? p.bar : unit === "beat" ? p.bar / p.beatsPerBar : p.rate;
   const d = Math.round(n * size);
   return (
-    <Modal title={`Déplacer la prise ${p.take.n}`} onClose={p.onClose}>
+    <Modal title={tr("Déplacer la prise {n}", { n: p.take.n })} onClose={p.onClose}>
       <label>
-        Décaler de
+        {tr("Décaler de")}
         <span className="row">
           <button className="btn small" onClick={() => setN(n - 1)}>
             −
@@ -2955,16 +3125,19 @@ function MoveModal(p: {
             +
           </button>
           <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)}>
-            <option value="bar">mesure(s)</option>
-            <option value="beat">temps</option>
-            <option value="s">seconde(s)</option>
+            <option value="bar">{tr("mesure(s)")}</option>
+            <option value="beat">{tr("temps")}</option>
+            <option value="s">{tr("seconde(s)")}</option>
           </select>
         </span>
       </label>
       <p className="muted small">
         {n === 0
-          ? "Positif = plus tard, négatif = plus tôt."
-          : `${d > 0 ? "Plus tard" : "Plus tôt"} de ${(Math.abs(d) / p.rate).toFixed(2)} s. Ensuite, 🧲 « Caler automatiquement » affine au millième.`}
+          ? tr("Positif = plus tard, négatif = plus tôt.")
+          : tr("{v1} de {v2} s. Ensuite, 🧲 « Caler automatiquement » affine au millième.", {
+              v1: d > 0 ? tr("Plus tard") : tr("Plus tôt"),
+              v2: (Math.abs(d) / p.rate).toFixed(2),
+            })}
       </p>
       <div className="row">
         <button
@@ -2976,10 +3149,10 @@ function MoveModal(p: {
             p.onClose();
           }}
         >
-          Déplacer
+          {tr("Déplacer")}
         </button>
         <button className="btn" onClick={p.onClose}>
-          Annuler
+          {tr("Annuler")}
         </button>
       </div>
     </Modal>
@@ -3023,15 +3196,16 @@ function DupModal(p: {
   const overlap = ok && dest < b && dest + len > a;
   const section = (f: number) =>
     [...p.markers].reverse().find((m) => m.frame <= f + tol)?.label ?? "";
-  const unit = grid ? "mesure" : "seconde";
+  const unit = grid ? tr("mesure") : tr("seconde");
   return (
-    <Modal title={`Dupliquer un passage de « ${p.name} »`} onClose={p.onClose}>
+    <Modal title={tr("Dupliquer un passage de « {name} »", { name: p.name })} onClose={p.onClose}>
       <p>
-        Passage {fmtTime(a, rate)} → {fmtTime(b, rate)}
-        {grid ? ` (${nBars} mesure${nBars > 1 ? "s" : ""})` : ""}, {section(a) || "début"}.
+        {tr("Passage")} {fmtTime(a, rate)} → {fmtTime(b, rate)}
+        {grid ? tr(" ({nBars} mesure{v2})", { nBars, v2: nBars > 1 ? "s" : "" }) : ""},{" "}
+        {section(a) || tr("début")}.
       </p>
       <label>
-        Décaler de
+        {tr("Décaler de")}
         <span className="row">
           <button className="btn small" onClick={() => setShift(shift - 1)}>
             −
@@ -3052,29 +3226,37 @@ function DupModal(p: {
       {grid && (
         <div className="row">
           <button className="btn small" onClick={() => setShift(nBars)}>
-            Juste après
+            {tr("Juste après")}
           </button>
           {atHead !== 0 && (
             <button
               className="btn small"
               onClick={() => setShift(atHead)}
-              title="La mesure où est la tête de lecture"
+              title={tr("La mesure où est la tête de lecture")}
             >
-              À la tête de lecture
+              {tr("À la tête de lecture")}
             </button>
           )}
         </div>
       )}
       <p className={ok ? "" : "error-text"}>
         {ok
-          ? `→ arrive à ${fmtTime(dest, rate)} → ${fmtTime(Math.min(frames, dest + len), rate)}${section(dest) ? `, ${section(dest)}` : ""}${dest + len > frames ? " (coupé à la fin du morceau)" : ""}.`
-          : "En dehors du morceau."}
+          ? tr("→ arrive à {v1} → {v2}{v3}{v4}.", {
+              v1: fmtTime(dest, rate),
+              v2: fmtTime(Math.min(frames, dest + len), rate),
+              v3: section(dest) ? `, ${section(dest)}` : "",
+              v4: dest + len > frames ? tr(" (coupé à la fin du morceau)") : "",
+            })
+          : tr("En dehors du morceau.")}
       </p>
       <p className="muted small">
-        La copie devient une nouvelle prise « copie » et remplace ce qu'il y avait à cet endroit sur
-        ta piste{overlap ? " (elle chevauche le passage d'origine)" : ""}. La prise garde la phrase
-        entière autour de ta sélection, seule la sélection est utilisée : tu peux élargir la coupe
-        ensuite. Tes autres prises restent : un clic sur l'une d'elles remet son passage.
+        {tr(
+          "La copie devient une nouvelle prise « copie » et remplace ce qu'il y avait à cet endroit sur ta piste",
+        )}
+        {overlap ? tr(" (elle chevauche le passage d'origine)") : ""}
+        {tr(
+          ". La prise garde la phrase entière autour de ta sélection, seule la sélection est utilisée : tu peux élargir la coupe ensuite. Tes autres prises restent : un clic sur l'une d'elles remet son passage.",
+        )}
       </p>
       <div className="row">
         <button
@@ -3086,10 +3268,10 @@ function DupModal(p: {
             p.onClose();
           }}
         >
-          {busy ? "Copie…" : "Dupliquer"}
+          {busy ? tr("Copie…") : tr("Dupliquer")}
         </button>
         <button className="btn" onClick={p.onClose}>
-          Annuler
+          {tr("Annuler")}
         </button>
       </div>
     </Modal>
@@ -3111,19 +3293,23 @@ function ValidateModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   return (
-    <Modal title={`Valider « ${name} » ?`} onClose={onClose}>
+    <Modal title={tr("Valider « {name} » ?", { name })} onClose={onClose}>
       <p>
-        {track.mine ? "Ton comp actuel" : `Le montage actuel de ${track.singer.name}`} est envoyé
-        tel quel (brut, sans les effets d'écoute). Les autres le verront (coupé par défaut) et il
-        pourra entrer dans le mix principal. <TutoLink ep={9} />
+        {track.mine
+          ? tr("Ton comp actuel")
+          : tr("Le montage actuel de {name}", { name: track.singer.name })}{" "}
+        {tr(
+          "est envoyé tel quel (brut, sans les effets d'écoute). Les autres le verront (coupé par défaut) et il pourra entrer dans le mix principal.",
+        )}{" "}
+        <TutoLink ep={9} />
       </p>
       <label>
-        Un mot pour le mixeur (facultatif)
+        {tr("Un mot pour le mixeur (facultatif)")}
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={300}
-          placeholder="ex. la fin est un peu juste"
+          placeholder={tr("ex. la fin est un peu juste")}
         />
       </label>
       {err && <div className="error-text">{err}</div>}
@@ -3142,10 +3328,10 @@ function ValidateModal({
             }
           }}
         >
-          {busy ? "Envoi…" : "Valider"}
+          {busy ? tr("Envoi…") : tr("Valider")}
         </button>
         <button className="btn" onClick={onClose}>
-          Annuler
+          {tr("Annuler")}
         </button>
       </div>
     </Modal>

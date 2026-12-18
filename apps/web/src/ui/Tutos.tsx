@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { lang, tr } from "../i18n";
 /**
  * /tutos: the tutorial videos, a public page like the Logic lab. Everything shown comes from
  * /api/tutos (index.json in <data>/tutos), so publishing an episode needs no redeploy.
@@ -43,11 +44,11 @@ function EpisodeCard({ e }: { e: Episode }) {
           {e.goal && <p className="tuto-goal">{e.goal}</p>}
         </div>
         <span className="tuto-meta">
-          {ready ? (e.duration ?? "") : "bientôt"}
+          {ready ? (e.duration ?? "") : tr("bientôt")}
           {ready && (
             <button
               className="btn small ghost"
-              title="Copier le lien direct vers cet épisode (pour l'envoyer sur WhatsApp…)"
+              title={tr("Copier le lien direct vers cet épisode (pour l'envoyer sur WhatsApp…)")}
               onClick={() => {
                 void navigator.clipboard?.writeText(link(e.n)).then(() => {
                   setCopied(true);
@@ -55,7 +56,7 @@ function EpisodeCard({ e }: { e: Episode }) {
                 });
               }}
             >
-              {copied ? "✓ copié" : "🔗 lien"}
+              {copied ? tr("✓ copié") : tr("🔗 lien")}
             </button>
           )}
         </span>
@@ -69,7 +70,13 @@ function EpisodeCard({ e }: { e: Episode }) {
           src={media(e.video!)}
         >
           {e.vtt && (
-            <track kind="subtitles" srcLang="fr" label="Français" src={media(e.vtt)} default />
+            <track
+              kind="subtitles"
+              srcLang="fr"
+              label={tr("Français")}
+              src={media(e.vtt)}
+              default
+            />
           )}
         </video>
       )}
@@ -82,7 +89,9 @@ export function Tutos() {
   const [err, setErr] = useState("");
   useEffect(() => {
     fetch("/api/tutos")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Erreur ${r.status}`))))
+      .then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error(tr("Erreur {status}", { status: r.status }))),
+      )
       .then(
         (d: Index) => setIdx(d),
         (e: Error) => setErr(e.message),
@@ -96,7 +105,7 @@ export function Tutos() {
   const eps = [...(idx?.episodes ?? [])].sort((a, b) => a.n - b.n);
   const parts: Part[] = idx?.parts?.length
     ? idx.parts
-    : [{ id: "tous", title: "Épisodes", episodes: eps.map((e) => e.n) }];
+    : [{ id: "tous", title: tr("Épisodes"), episodes: eps.map((e) => e.n) }];
   const ready = eps.filter((e) => e.video).length;
   return (
     <div className="app">
@@ -107,16 +116,22 @@ export function Tutos() {
       </header>
       <main>
         <div className="screen tutos">
-          <h1>{idx?.title ?? "Tutos PopRecord"}</h1>
+          <h1>{idx?.title ?? tr("Tutos PopRecord")}</h1>
+          {lang === "en" && (
+            <p className="tutos-intro">
+              <strong>{tr("Les vidéos sont en français pour l'instant.")}</strong>
+            </p>
+          )}
           {idx?.intro && <p className="tutos-intro">{idx.intro}</p>}
           {idx && (
             <p className="muted small">
-              {ready} épisode{ready > 1 ? "s" : ""} en ligne sur {eps.length}
+              {ready} {tr("épisode")}
+              {ready > 1 ? "s" : ""} {tr("en ligne sur")} {eps.length}
               {idx.note ? ` · ${idx.note}` : ""}
             </p>
           )}
           {err && <div className="card error">{err}</div>}
-          {!idx && !err && <p className="muted">Chargement…</p>}
+          {!idx && !err && <p className="muted">{tr("Chargement…")}</p>}
           {idx &&
             parts.map((p) => (
               <section key={p.id} id={p.id} className="tutos-part">

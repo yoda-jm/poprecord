@@ -11,8 +11,24 @@ A PopRecord song ("project") is:
   voice, a click;
 - optionally a **tempo** (for the count-in) and a **starting note** per voice.
 
-Songs are created with `tools/poprecord.py` (Python 3, standard library for this command) and
-the API token:
+There are two ways to create one.
+
+**From the admin page** (no tools needed): **Admin → Songs → + New song**, give a title and pick
+the guide files (WAV, MP3, FLAC… anything the browser can decode; each must start at the song's
+start, see step 1). The song is created with its guides; then, on the
+song's page (**Edit** in the Songs list), add its voices and set:
+
+- the title, the duration, and "Archived" to hide an old song from the singers;
+- the guides: name, kind (recording, notes, isolated voice, click…), start, volume, muted by
+  default; add or delete guides;
+- the voices: name, the guide that plays their "starting note", the note and when it is
+  played (e.g. `C4` at `0:04`);
+- the markers (verse, chorus…) and the tempo for the count-in (beats per minute, beats per bar,
+  where one bar starts).
+
+**From a script**, with `tools/poprecord.py` (Python 3, standard library for this command) and
+the API token, which also imports a beat map and the notes of each voice (for the pitch display
+and the Logic Pro export):
 
 ```bash
 export POPRECORD_URL=https://choir.example.org POPRECORD_API_TOKEN=...

@@ -11,8 +11,8 @@ Website: <https://yoda-jm.github.io/poprecord/>
 
 ![The studio: guides, two validated voices and a take being comped](docs/images/studio.png)
 
-> The interface is in French for now. An English version (and English tutorials) is planned;
-> code, API and documentation are in English.
+> The interface is in English and French (the FR/EN button, or the browser's language). The
+> tutorial videos are in French for now.
 
 ## What it does
 
@@ -82,14 +82,15 @@ configuration with your other settings. Details, backups, updates and e-mail set
 ## Add a song
 
 A song is a timeline, a list of voices, markers, guides and an optional tempo for the count-in.
-Today songs are created with the command-line client from a small JSON spec:
+Create it on the admin page (**Admin → Songs → + New song**: a title and the guide files),
+then set its voices, markers, tempo and starting notes on the song's page. Or script it with the
+command-line client and a small JSON spec:
 
 ```bash
 python3 tools/poprecord.py create-project my-song/spec.json
 ```
 
-See [docs/new-song.md](docs/new-song.md) for a walkthrough and the spec format. Creating songs
-from the admin page is on the roadmap.
+See [docs/new-song.md](docs/new-song.md) for a walkthrough and the spec format.
 
 ## Mix
 

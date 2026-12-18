@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Me, type ProjectCard } from "../api";
 import { fmtTime } from "./TimeCanvas";
 
+import { tr } from "../i18n";
 export function Projects({ me }: { me: Me }) {
   const [list, setList] = useState<ProjectCard[] | null>(null);
   const [err, setErr] = useState("");
@@ -17,26 +18,29 @@ export function Projects({ me }: { me: Me }) {
         <div className="card error">{err}</div>
       </div>
     );
-  if (!list) return <div className="screen">Chargement…</div>;
+  if (!list) return <div className="screen">{tr("Chargement…")}</div>;
   return (
     <div className="screen">
-      <h1>Morceaux</h1>
-      {list.length === 0 && <p className="muted">Aucun morceau pour l'instant.</p>}
+      <h1>{tr("Morceaux")}</h1>
+      {list.length === 0 && <p className="muted">{tr("Aucun morceau pour l'instant.")}</p>}
       <div className="grid">
         {list.map((p) => (
           <a key={p.id} className="card project" href={`#/p/${p.id}`}>
             <h2>{p.title}</h2>
             <div className="muted">
-              {fmtTime(p.frames, p.sampleRate)} · {p.meta.pistes.length} voix · {p.tracks} piste
+              {fmtTime(p.frames, p.sampleRate)} · {p.meta.pistes.length} {tr("voix ·")} {p.tracks}{" "}
+              {tr("piste")}
               {p.tracks > 1 ? "s" : ""}
-              {p.lastMix ? ` · mix v${p.lastMix}` : ""}
-              {p.archived ? " · archivé" : ""}
+              {p.lastMix ? tr(" · mix v{lastMix}", { lastMix: p.lastMix }) : ""}
+              {p.archived ? tr(" · archivé") : ""}
             </div>
           </a>
         ))}
       </div>
       {me.admin && (
-        <p className="muted small">Les morceaux se créent avec l'outil d'import (voir README).</p>
+        <p className="muted small">
+          <a href="#/admin/songs/new">{tr("+ Nouvelle chanson")}</a>
+        </p>
       )}
     </div>
   );

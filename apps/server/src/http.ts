@@ -163,6 +163,18 @@ export function cookies(req: IncomingMessage): Record<string, string> {
   return out;
 }
 
+/**
+ * Language for texts the server writes (export read-me files, e-mails): the app's choice (cookie
+ * `poprecord_lang`), else the browser's; French when unknown.
+ */
+export function langOf(req: IncomingMessage): "fr" | "en" {
+  const c = cookies(req).poprecord_lang;
+  if (c === "fr" || c === "en") return c;
+  const al = String(req.headers["accept-language"] ?? "").toLowerCase();
+  if (!al || al.startsWith("*") || /\bfr\b|\bfr-/.test(al)) return "fr";
+  return "en";
+}
+
 export function clientIp(req: IncomingMessage): string {
   const xf = req.headers["x-forwarded-for"];
   const first = (Array.isArray(xf) ? xf[0] : xf)?.split(",")[0]?.trim();

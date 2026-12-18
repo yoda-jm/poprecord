@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 /** Recording level checks (saturation, too soft) and the automatic listening level of a voice. */
 
 export interface Level {
@@ -41,12 +42,18 @@ export function verdict(l: Level): Verdict {
   if (l.clips > 0)
     return {
       kind: "clip",
-      text: `Ça sature (${l.clips} endroit${l.clips > 1 ? "s" : ""}) : recule-toi un peu du micro, ou baisse le volume d'entrée dans les réglages son de l'ordi / du téléphone, puis refais la prise.`,
+      text: tr(
+        "Ça sature ({clips} endroit{v2}) : recule-toi un peu du micro, ou baisse le volume d'entrée dans les réglages son de l'ordi / du téléphone, puis refais la prise.",
+        { clips: l.clips, v2: l.clips > 1 ? "s" : "" },
+      ),
     };
   if (l.peakDb < -24 || l.activeDb < -42)
     return {
       kind: "soft",
-      text: `Prise très faible (crête ${l.peakDb.toFixed(0)} dB) : rapproche-toi du micro (une main de distance), ou monte le volume d'entrée dans les réglages son. On compense à l'écoute, mais le souffle monte avec.`,
+      text: tr(
+        "Prise très faible (crête {v1} dB) : rapproche-toi du micro (une main de distance), ou monte le volume d'entrée dans les réglages son. On compense à l'écoute, mais le souffle monte avec.",
+        { v1: l.peakDb.toFixed(0) },
+      ),
     };
   return { kind: "ok", text: "" };
 }
@@ -135,28 +142,41 @@ function detected(ua: string): string {
             ? "Linux"
             : "";
   if (!nav && !os) return "";
-  return `J'ai détecté que tu utilises ${nav || "ton navigateur"}${os ? ` sous ${os}` : ""}. `;
+  return os
+    ? tr("J'ai détecté que tu utilises {nav} sous {os}. ", { nav: nav || tr("ton navigateur"), os })
+    : tr("J'ai détecté que tu utilises {nav}. ", { nav: nav || tr("ton navigateur") });
 }
 
 /** What to try, for the singer's system and browser (Windows first for a Windows user, etc.). */
 export function gateText(ua: string): string {
   const head =
-    "Anomalie du signal audio : le son du micro tombe par moments à un silence quasi absolu (traitement audio ou interruption possible). " +
-    "La voix risque de sonner métallique ou hachée. " +
+    tr(
+      "Anomalie du signal audio : le son du micro tombe par moments à un silence quasi absolu (traitement audio ou interruption possible). ",
+    ) +
+    tr("La voix risque de sonner métallique ou hachée. ") +
     detected(ua) +
-    "À essayer : ";
-  const other = /Firefox\//.test(ua) ? "Chrome ou Edge" : "Firefox";
-  const tail = `coupe Krisp, NVIDIA Broadcast et les réducteurs de bruit ; sinon essaie ${other}, ou enregistre dans Audacity et utilise « Importer une prise ».`;
+    tr("À essayer : ");
+  const other = /Firefox\//.test(ua) ? tr("Chrome ou Edge") : "Firefox";
+  const tail = tr(
+    "coupe Krisp, NVIDIA Broadcast et les réducteurs de bruit ; sinon essaie {other}, ou enregistre dans Audacity et utilise « Importer une prise ».",
+    { other },
+  );
   if (/Windows/.test(ua))
     return (
       head +
-      "Paramètres > Système > Son > Entrée > ton micro > Propriétés : « Améliorations audio » sur Désactivé, et coupe « Clarté vocale » / effets Studio s'ils existent ; " +
-      "ferme aussi les logiciels de la carte son ou du PC (Realtek, Dolby, Nahimic, MSI/ASUS/Logitech) qui ont un réducteur de bruit ; " +
+      tr(
+        "Paramètres > Système > Son > Entrée > ton micro > Propriétés : « Améliorations audio » sur Désactivé, et coupe « Clarté vocale » / effets Studio s'ils existent ; ",
+      ) +
+      tr(
+        "ferme aussi les logiciels de la carte son ou du PC (Realtek, Dolby, Nahimic, MSI/ASUS/Logitech) qui ont un réducteur de bruit ; ",
+      ) +
       tail
     );
   if (/Mac OS X|Macintosh/.test(ua))
     return (
-      head + "pendant l'enregistrement, Centre de contrôle > Mode micro > « Standard » ; " + tail
+      head +
+      tr("pendant l'enregistrement, Centre de contrôle > Mode micro > « Standard » ; ") +
+      tail
     );
   return head + tail;
 }

@@ -1286,3 +1286,23 @@ details.card[open] summary {
   align-items: center;
   gap: 8px;
 }
+.lang-switch {
+  font: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 3px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+}
+.lang-switch:hover {
+  background: var(--yellow);
+}
+.lang-switch.corner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { api, type Me, type Singer } from "../api";
 import { TutoLink } from "./TutoLink";
 import { AdminLinkAsk, useMagicLink } from "./AdminLink";
+import { LangSwitch } from "./LangSwitch";
+import { tr } from "../i18n";
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState("");
@@ -11,8 +13,9 @@ export function Login({ onDone }: { onDone: () => void }) {
   const magic = useMagicLink();
   return (
     <div className="screen center">
+      <LangSwitch className="corner" />
       <div className="brand big">PopRecord</div>
-      <p className="muted">On s'enregistre chacun chez soi, on chante tous ensemble.</p>
+      <p className="muted">{tr("On s'enregistre chacun chez soi, on chante tous ensemble.")}</p>
       <form
         className="card form"
         onSubmit={async (e) => {
@@ -29,7 +32,7 @@ export function Login({ onDone }: { onDone: () => void }) {
         }}
       >
         <label>
-          Mot de passe du groupe
+          {tr("Mot de passe du groupe")}
           <PasswordInput
             autoComplete="current-password"
             value={pw}
@@ -39,13 +42,13 @@ export function Login({ onDone }: { onDone: () => void }) {
         </label>
         {err && <div className="error-text">{err}</div>}
         <button className="btn accent" disabled={busy || !pw}>
-          Entrer
+          {tr("Entrer")}
         </button>
       </form>
-      <TutoLink>Première fois ? Regarde les tutos vidéo</TutoLink>
+      <TutoLink>{tr("Première fois ? Regarde les tutos vidéo")}</TutoLink>
       {magic && (
         <details className="card form">
-          <summary className="muted">Admin ? Entrer avec un lien reçu par e-mail</summary>
+          <summary className="muted">{tr("Admin ? Entrer avec un lien reçu par e-mail")}</summary>
           <AdminLinkAsk />
         </details>
       )}
@@ -69,7 +72,7 @@ export function NamePicker({ me, onDone }: { me: Me; onDone: () => void }) {
   const magic = useMagicLink();
   return (
     <div className="screen center">
-      <h1>Qui es-tu ?</h1>
+      <h1>{tr("Qui es-tu ?")}</h1>
       <form
         className="card form"
         onSubmit={async (e) => {
@@ -83,11 +86,11 @@ export function NamePicker({ me, onDone }: { me: Me; onDone: () => void }) {
         }}
       >
         <label>
-          Ton nom
+          {tr("Ton nom")}
           <span className="row nowrap">
             <span className="swatch" style={{ background: chosen?.color ?? "transparent" }} />
             <select value={id} onChange={(e) => setId(e.target.value)} autoFocus>
-              <option value="">Choisis…</option>
+              <option value="">{tr("Choisis…")}</option>
               {(singers ?? []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -99,13 +102,14 @@ export function NamePicker({ me, onDone }: { me: Me; onDone: () => void }) {
         {needPw && magic && (
           <div className="admin-choice">
             <span className="muted small">
-              Admin : {chosen!.name} peut voir les prises de tout le monde sur cet appareil (une
-              seule fois par appareil). Sans, tu entres comme les autres ; tu pourras le faire plus
-              tard dans Admin.
+              {tr("Admin :")} {chosen!.name}{" "}
+              {tr(
+                "peut voir les prises de tout le monde sur cet appareil (une seule fois par appareil). Sans, tu entres comme les autres ; tu pourras le faire plus tard dans Admin.",
+              )}
             </span>
             <AdminLinkAsk singerId={chosen!.id} />
             <details>
-              <summary className="muted small">ou avec le mot de passe admin</summary>
+              <summary className="muted small">{tr("ou avec le mot de passe admin")}</summary>
               <PasswordInput
                 autoComplete="current-password"
                 value={pw}
@@ -116,27 +120,29 @@ export function NamePicker({ me, onDone }: { me: Me; onDone: () => void }) {
         )}
         {needPw && !magic && (
           <label>
-            Mot de passe admin (facultatif)
+            {tr("Mot de passe admin (facultatif)")}
             <PasswordInput
               autoComplete="current-password"
               value={pw}
               onChange={(e) => setPw(e.target.value)}
             />
             <span className="muted small">
-              Avec, {chosen!.name} voit les prises de tout le monde (une seule fois par appareil).
-              Sans, tu entres comme les autres ; tu pourras l'entrer plus tard dans Admin.
+              {tr("Avec,")} {chosen!.name}{" "}
+              {tr(
+                "voit les prises de tout le monde (une seule fois par appareil). Sans, tu entres comme les autres ; tu pourras l'entrer plus tard dans Admin.",
+              )}
             </span>
           </label>
         )}
         {err && <div className="error-text">{err}</div>}
         <button className="btn accent" disabled={!id}>
-          C'est moi
+          {tr("C'est moi")}
         </button>
-        <p className="muted small">Pas dans la liste ? Demande à l'admin de t'ajouter.</p>
+        <p className="muted small">{tr("Pas dans la liste ? Demande à l'admin de t'ajouter.")}</p>
       </form>
       {me.admin && (
         <a className="btn ghost" href="#/admin">
-          Admin
+          {tr("Admin")}
         </a>
       )}
     </div>

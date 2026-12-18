@@ -13,6 +13,7 @@ import {
 import { TutoLink } from "./TutoLink";
 import { loadPrefs, savePrefs, type Prefs } from "./prefs";
 
+import { tr } from "../i18n";
 /** Microphone, latency measurement and recording preferences (this device). */
 export function Settings() {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -39,7 +40,7 @@ export function Settings() {
       const e = engine ?? new Engine(48000);
       await e.openMic(micId || undefined, micId === prefs.micId ? prefs.micLabel : undefined);
       setMissing(e.micFellBack);
-      if (e.micRecovered) toast(`🎙 Micro retrouvé : ${e.micLabel}`);
+      if (e.micRecovered) toast(tr("🎙 Micro retrouvé : {micLabel}", { micLabel: e.micLabel }));
       if (e.micRecovered || (micId && !e.micFellBack))
         update({ micId: e.micRecovered ? e.micDeviceId : micId, micLabel: e.micLabel });
       setEngine(e);
@@ -56,7 +57,9 @@ export function Settings() {
       };
       tick();
     } catch (x) {
-      setErr(`Micro indisponible : ${(x as Error).message || (x as Error).name}`);
+      setErr(
+        tr("Micro indisponible : {name}", { name: (x as Error).message || (x as Error).name }),
+      );
     }
   };
   useEffect(
@@ -70,29 +73,32 @@ export function Settings() {
   const db = level > 0 ? 20 * Math.log10(level) : -90;
   return (
     <div className="screen narrow">
-      <h1>Micro et casque</h1>
+      <h1>{tr("Micro et casque")}</h1>
       <div className="card">
-        <h2>Conseils</h2>
+        <h2>{tr("Conseils")}</h2>
         <ul className="tips">
           <li>
-            Un casque <b>filaire</b> (pas Bluetooth : il ajoute un retard qui varie).
+            {tr("Un casque")} <b>{tr("filaire")}</b>{" "}
+            {tr("(pas Bluetooth : il ajoute un retard qui varie).")}
           </li>
-          <li>Un endroit calme, pas trop réverbérant ; le micro à une main de la bouche.</li>
-          <li>Le son du casque ne doit pas repasser dans le micro : volume raisonnable.</li>
+          <li>
+            {tr("Un endroit calme, pas trop réverbérant ; le micro à une main de la bouche.")}
+          </li>
+          <li>{tr("Le son du casque ne doit pas repasser dans le micro : volume raisonnable.")}</li>
         </ul>
       </div>
       <div className="card">
         <h2>
-          Micro <TutoLink ep={3} />
+          {tr("Micro")} <TutoLink ep={3} />
         </h2>
         {!engine ? (
           <button className="btn accent" onClick={() => void open()}>
-            Activer le micro
+            {tr("Activer le micro")}
           </button>
         ) : (
           <>
             <label>
-              Entrée
+              {tr("Entrée")}
               <select
                 value={prefs.micId}
                 onChange={(e) => {
@@ -103,7 +109,7 @@ export function Settings() {
                   void open(e.target.value);
                 }}
               >
-                <option value="">Par défaut</option>
+                <option value="">{tr("Par défaut")}</option>
                 {devices.map((d) => (
                   <option key={d.deviceId} value={d.deviceId}>
                     {d.label || d.deviceId.slice(0, 8)}
@@ -114,8 +120,11 @@ export function Settings() {
             {missing && prefs.micId && (
               <div className="warn">
                 {prefs.micLabel
-                  ? `Ton micro « ${prefs.micLabel} » n'est pas détecté : j'utilise le micro par défaut.`
-                  : "Le micro choisi n'est pas détecté : j'utilise le micro par défaut."}{" "}
+                  ? tr(
+                      "Ton micro « {micLabel} » n'est pas détecté : j'utilise le micro par défaut.",
+                      { micLabel: prefs.micLabel },
+                    )
+                  : tr("Le micro choisi n'est pas détecté : j'utilise le micro par défaut.")}{" "}
                 <button
                   className="btn small"
                   onClick={() => {
@@ -123,18 +132,20 @@ export function Settings() {
                     setMissing(false);
                   }}
                 >
-                  Oublier ce micro
+                  {tr("Oublier ce micro")}
                 </button>
               </div>
             )}
-            <div className="meter" title={`${db.toFixed(0)} dBFS`}>
+            <div className="meter" title={tr("{v1} dBFS", { v1: db.toFixed(0) })}>
               <div
                 style={{ width: `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%` }}
                 className={db > -3 ? "hot" : ""}
               />
             </div>
             <p className="muted small">
-              Chante fort : la barre ne doit pas devenir rouge (baisse le gain de ton micro sinon).
+              {tr(
+                "Chante fort : la barre ne doit pas devenir rouge (baisse le gain de ton micro sinon).",
+              )}
             </p>
           </>
         )}
@@ -143,13 +154,12 @@ export function Settings() {
       {engine && (
         <div className="card">
           <h2>
-            Retard (latence) <TutoLink ep={4} />
+            {tr("Retard (latence)")} <TutoLink ep={4} />
           </h2>
           <p className="muted small">
-            Le temps entre la musique dans ton casque et ta voix dans l'ordi. On le retire de chaque
-            prise pour qu'elle tombe pile sur la musique. Mesure-le une fois par micro/casque : pose
-            un écouteur contre le micro (ou enlève le casque, haut-parleurs à volume moyen), puis «
-            Mesurer ».
+            {tr(
+              "Le temps entre la musique dans ton casque et ta voix dans l'ordi. On le retire de chaque prise pour qu'elle tombe pile sur la musique. Mesure-le une fois par micro/casque : pose un écouteur contre le micro (ou enlève le casque, haut-parleurs à volume moyen), puis « Mesurer ».",
+            )}
           </p>
           <div className="row">
             <button
@@ -158,9 +168,9 @@ export function Settings() {
               onClick={async () => {
                 setErr("");
                 try {
-                  setBusy("Mesure…");
+                  setBusy(tr("Mesure…"));
                   const p = await measureLatency(engine, (f) =>
-                    setBusy(`Mesure… ${Math.round(f * 100)} %`),
+                    setBusy(tr("Mesure… {v1} %", { v1: Math.round(f * 100) })),
                   );
                   saveLatency(p);
                   setProfile(p);
@@ -171,7 +181,7 @@ export function Settings() {
                 }
               }}
             >
-              {busy || "Mesurer"}
+              {busy || tr("Mesurer")}
             </button>
             {profile && (
               <button
@@ -181,28 +191,35 @@ export function Settings() {
                   setProfile(null);
                 }}
               >
-                Oublier
+                {tr("Oublier")}
               </button>
             )}
           </div>
           <p>
             {profile ? (
               <>
-                Mesuré : <b>{profile.ms.toFixed(1)} ms</b> ({profile.accepted}/{profile.total}{" "}
-                clics, écart {profile.spreadMs.toFixed(1)} ms)
+                {tr("Mesuré :")}{" "}
+                <b>
+                  {profile.ms.toFixed(1)} {tr("ms")}
+                </b>{" "}
+                ({profile.accepted}/{profile.total} {tr("clics, écart")}{" "}
+                {profile.spreadMs.toFixed(1)} {tr("ms)")}
                 {profile.spreadMs > 5 && (
-                  <span className="warn"> — mesure instable, recommence</span>
+                  <span className="warn"> {tr("— mesure instable, recommence")}</span>
                 )}
               </>
             ) : (
               <>
-                Pas encore mesuré. Estimation du navigateur : <b>{estimate?.toFixed(0)} ms</b>{" "}
-                (souvent fausse)
+                {tr("Pas encore mesuré. Estimation du navigateur :")}{" "}
+                <b>
+                  {estimate?.toFixed(0)} {tr("ms")}
+                </b>{" "}
+                {tr("(souvent fausse)")}
               </>
             )}
           </p>
           <label>
-            Correction à l'oreille (ms, + si ta voix arrive en retard)
+            {tr("Correction à l'oreille (ms, + si ta voix arrive en retard)")}
             <input
               type="number"
               step={1}
@@ -217,9 +234,9 @@ export function Settings() {
         </div>
       )}
       <div className="card">
-        <h2>Enregistrement</h2>
+        <h2>{tr("Enregistrement")}</h2>
         <label>
-          Musique avant le point d'enregistrement (s)
+          {tr("Musique avant le point d'enregistrement (s)")}
           <input
             type="number"
             min={0}
@@ -235,7 +252,7 @@ export function Settings() {
             checked={prefs.countIn}
             onChange={(e) => update({ countIn: e.target.checked })}
           />{" "}
-          Décompte : une mesure de clics (au tempo de l'endroit) avant d'enregistrer
+          {tr("Décompte : une mesure de clics (au tempo de l'endroit) avant d'enregistrer")}
         </label>
       </div>
     </div>

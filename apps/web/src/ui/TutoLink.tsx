@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { tr } from "../i18n";
 /** link to a tutorial video (/tutos#epN), in a new tab so a recording in progress is never lost */
 export function TutoLink({ ep, children }: { ep?: number; children?: ReactNode }) {
   return (
@@ -8,9 +9,9 @@ export function TutoLink({ ep, children }: { ep?: number; children?: ReactNode }
       href={ep ? `/tutos#ep${ep}` : "/tutos"}
       target="_blank"
       rel="noopener"
-      title="Ouvre le tuto vidéo dans un nouvel onglet"
+      title={tr("Ouvre le tuto vidéo dans un nouvel onglet")}
     >
-      {children ?? "📺 Vidéo"}
+      {children ?? tr("📺 Vidéo")}
     </a>
   );
 }

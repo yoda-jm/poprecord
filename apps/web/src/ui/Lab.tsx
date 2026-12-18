@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { api, labUrl, upload, type LabFile } from "../api";
 import { zipFiles } from "./zip";
 
+import { locale, tr } from "../i18n";
 const size = (n: number) =>
   n >= 1024 * 1024
     ? `${(n / 1024 / 1024).toFixed(1)} Mo`
     : `${Math.max(1, Math.round(n / 1024))} ko`;
 const when = (t: number) =>
-  new Date(t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  new Date(t).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
 const lines = (s?: string) => (s ?? "").split("\n").filter((l) => l.trim());
 
 /** Logic Pro lab (admin): small tests run by hand in Logic, like unit tests, with their verdicts. */
@@ -41,15 +42,15 @@ export function Lab() {
   const ko = tests.filter((t) => last(t)?.result === "ko").length;
   return (
     <div className="screen">
-      <h1>Labo Logic Pro</h1>
+      <h1>{tr("Labo Logic Pro")}</h1>
       <p className="hint">
-        Chaque test vérifie UNE chose dans un projet minuscule. Télécharge-le, ouvre-le dans Logic,
-        regarde le point indiqué, puis clique ✓ ou ✗ (un mot de commentaire aide). Les tests « À
-        fabriquer » sont l'inverse : tu fais une seule action dans Logic et tu m'envoies le projet.
+        {tr(
+          "Chaque test vérifie UNE chose dans un projet minuscule. Télécharge-le, ouvre-le dans Logic, regarde le point indiqué, puis clique ✓ ou ✗ (un mot de commentaire aide). Les tests « À fabriquer » sont l'inverse : tu fais une seule action dans Logic et tu m'envoies le projet.",
+        )}
       </p>
       <p>
-        <strong>{tests.length}</strong> tests · <span className="lab-ok">✓ {ok}</span> ·{" "}
-        <span className="lab-ko">✗ {ko}</span> · {tests.length - ok - ko} à faire
+        <strong>{tests.length}</strong> {tr("tests ·")} <span className="lab-ok">✓ {ok}</span> ·{" "}
+        <span className="lab-ko">✗ {ko}</span> · {tests.length - ok - ko} {tr("à faire")}
       </p>
       {err && <div className="error-text">{err}</div>}
       {groups.map(([g, list]) => (
@@ -70,8 +71,8 @@ export function Lab() {
         </section>
       ))}
 
-      <h2>Historique des résultats</h2>
-      {!uploads.length && <p className="muted">Rien pour l'instant.</p>}
+      <h2>{tr("Historique des résultats")}</h2>
+      {!uploads.length && <p className="muted">{tr("Rien pour l'instant.")}</p>}
       <div className="lab-list">
         {uploads.map((f) => (
           <div className="card lab-row" key={f.id}>
@@ -89,7 +90,7 @@ export function Lab() {
               <button
                 className="btn small"
                 onClick={async () => {
-                  if (!confirm("Supprimer ce résultat ?")) return;
+                  if (!confirm(tr("Supprimer ce résultat ?"))) return;
                   await api.labDelete(f.id);
                   await load();
                 }}
@@ -157,7 +158,7 @@ function TestRow(props: {
   return (
     <div className="card lab-row">
       <div className="row" style={{ cursor: "pointer" }} onClick={props.onToggle}>
-        <span className={cls} title={verdict ? when(verdict.createdAt) : "pas encore fait"}>
+        <span className={cls} title={verdict ? when(verdict.createdAt) : tr("pas encore fait")}>
           {verdict?.result === "ok" ? "✓" : verdict?.result === "ko" ? "✗" : "○"}
         </span>
         <code>{t.code}</code>
@@ -169,7 +170,7 @@ function TestRow(props: {
           {t.goal && <p style={{ whiteSpace: "pre-wrap" }}>{t.goal}</p>}
           {lines(t.steps).length > 0 && (
             <>
-              <h3>{make ? "À faire dans Logic" : "Quoi faire"}</h3>
+              <h3>{make ? tr("À faire dans Logic") : tr("Quoi faire")}</h3>
               <ol>
                 {lines(t.steps).map((l, i) => (
                   <li key={i}>{l.replace(/^\s*\d+[.)]\s*/, "")}</li>
@@ -179,7 +180,7 @@ function TestRow(props: {
           )}
           {lines(t.expected).length > 0 && (
             <>
-              <h3>{make ? "À m'envoyer" : "✓ si"}</h3>
+              <h3>{make ? tr("À m'envoyer") : tr("✓ si")}</h3>
               <ul>
                 {lines(t.expected).map((l, i) => (
                   <li key={i}>{l}</li>
@@ -204,13 +205,13 @@ function TestRow(props: {
             </div>
           )}
           <label>
-            Commentaire (ce que tu as vu)
+            {tr("Commentaire (ce que tu as vu)")}
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           <label>
             {make
-              ? "Fichier fabriqué ou photos de l'écran"
-              : "Photos ou fichiers (plusieurs possibles), facultatif"}
+              ? tr("Fichier fabriqué ou photos de l'écran")
+              : tr("Photos ou fichiers (plusieurs possibles), facultatif")}
             <input
               type="file"
               multiple
@@ -219,7 +220,7 @@ function TestRow(props: {
             />
           </label>
           <label>
-            Ou un projet .logicx tel quel (sans l'audio, zippé pour toi)
+            {tr("Ou un projet .logicx tel quel (sans l'audio, zippé pour toi)")}
             <input
               type="file"
               // @ts-expect-error non-standard but supported by Safari, Chrome and Firefox
@@ -245,7 +246,7 @@ function TestRow(props: {
           </label>
           {files.length > 0 && (
             <div className="muted small">
-              À envoyer : {files.map((f) => `${f.name} (${size(f.size)})`).join(", ")}
+              {tr("À envoyer :")} {files.map((f) => `${f.name} (${size(f.size)})`).join(", ")}
             </div>
           )}
           {err && <div className="error-text">{err}</div>}
@@ -256,22 +257,22 @@ function TestRow(props: {
                 disabled={(!files.length && !note.trim()) || busy}
                 onClick={() => void send("ok")}
               >
-                {busy ? "Envoi…" : "Envoyer"}
+                {busy ? tr("Envoi…") : tr("Envoyer")}
               </button>
             ) : (
               <>
                 <button className="btn lab-okbtn" disabled={busy} onClick={() => void send("ok")}>
-                  ✓ Conforme
+                  {tr("✓ Conforme")}
                 </button>
                 <button className="btn lab-kobtn" disabled={busy} onClick={() => void send("ko")}>
-                  ✗ Pas conforme
+                  {tr("✗ Pas conforme")}
                 </button>
                 <button
                   className="btn"
                   disabled={busy || (!files.length && !note.trim())}
                   onClick={() => void send("")}
                 >
-                  Envoyer sans verdict
+                  {tr("Envoyer sans verdict")}
                 </button>
               </>
             )}

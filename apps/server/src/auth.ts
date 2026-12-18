@@ -16,7 +16,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { readFileSync, statSync, writeFileSync, renameSync } from "node:fs";
 import type { Store } from "./db.ts";
 import { now } from "./db.ts";
-import { clientIp, cookies, fail } from "./http.ts";
+import { clientIp, cookies, fail, langOf } from "./http.ts";
 import { sendMail, type MailConfig } from "./mail.ts";
 
 export interface Secrets {
@@ -304,18 +304,35 @@ export class Auth {
     const link = `${base}/#/admin-link/${token}`;
     const app = s.mail!.fromName || "PopRecord";
     try {
-      await sendMail(s.mail!, {
-        to: email,
-        subject: `${app} : ton lien admin`,
-        text:
-          `Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :\n\n${link}\n\n` +
-          `Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.\n` +
-          `Si tu n'as rien demandé, ignore ce message.\n`,
-        html:
-          `<p>Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :</p>` +
-          `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#e0457b;color:#fff;border-radius:8px;text-decoration:none">Devenir admin sur cet appareil</a></p>` +
-          `<p style="color:#666;font-size:13px">Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.<br>Si tu n'as rien demandé, ignore ce message.</p>`,
-      });
+      const en = langOf(req) === "en";
+      await sendMail(
+        s.mail!,
+        en
+          ? {
+              to: email,
+              subject: `${app}: your admin link`,
+              text:
+                `To open the admin access of ${app}, open this link in the browser where you want to be admin:\n\n${link}\n\n` +
+                `It works once and for ${LINK_MINUTES} minutes. You then stay admin on that device, as with the password.\n` +
+                `If you did not ask for it, ignore this message.\n`,
+              html:
+                `<p>To open the admin access of ${app}, open this link in the browser where you want to be admin:</p>` +
+                `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#e0457b;color:#fff;border-radius:8px;text-decoration:none">Become admin on this device</a></p>` +
+                `<p style="color:#666;font-size:13px">It works once and for ${LINK_MINUTES} minutes. You then stay admin on that device, as with the password.<br>If you did not ask for it, ignore this message.</p>`,
+            }
+          : {
+              to: email,
+              subject: `${app} : ton lien admin`,
+              text:
+                `Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :\n\n${link}\n\n` +
+                `Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.\n` +
+                `Si tu n'as rien demandé, ignore ce message.\n`,
+              html:
+                `<p>Pour ouvrir l'accès admin de ${app}, ouvre ce lien dans le navigateur où tu veux être admin :</p>` +
+                `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#e0457b;color:#fff;border-radius:8px;text-decoration:none">Devenir admin sur cet appareil</a></p>` +
+                `<p style="color:#666;font-size:13px">Il ne marche qu'une fois et pendant ${LINK_MINUTES} minutes. Tu restes ensuite admin sur cet appareil, comme avec le mot de passe.<br>Si tu n'as rien demandé, ignore ce message.</p>`,
+            },
+      );
     } catch (e) {
       this.store.run("DELETE FROM magic_links WHERE token = ?", sha256(token));
       console.error("admin link mail:", (e as Error).message);

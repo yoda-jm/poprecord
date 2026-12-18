@@ -4,6 +4,7 @@ import { api, type Me, type ProjectCard, type ProjectFull, type Singer } from ".
 import { fgFor } from "./Studio";
 import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
+import { locale, tr } from "../i18n";
 /** Admin: raise the session, singers, everyone's work in progress per song. */
 export function Admin({ me, onChange }: { me: Me; onChange: () => void }) {
   const [pw, setPw] = useState("");
@@ -12,13 +13,13 @@ export function Admin({ me, onChange }: { me: Me; onChange: () => void }) {
   if (!me.admin)
     return (
       <div className="screen narrow">
-        <h1>Admin</h1>
+        <h1>{tr("Admin")}</h1>
         {magic && (
           <div className="card form">
             <AdminLinkAsk singerId={me.singer?.admin ? me.singer.id : undefined} />
           </div>
         )}
-        {magic && <p className="muted small">Ou avec le mot de passe admin :</p>}
+        {magic && <p className="muted small">{tr("Ou avec le mot de passe admin :")}</p>}
         <form
           className="card form"
           onSubmit={async (e) => {
@@ -32,11 +33,11 @@ export function Admin({ me, onChange }: { me: Me; onChange: () => void }) {
           }}
         >
           <label>
-            Mot de passe admin
+            {tr("Mot de passe admin")}
             <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
           </label>
           {err && <div className="error-text">{err}</div>}
-          <button className="btn accent">Entrer</button>
+          <button className="btn accent">{tr("Entrer")}</button>
         </form>
       </div>
     );
@@ -66,32 +67,33 @@ function AdminHome() {
     void load();
   }, []);
   const when = (t: number) =>
-    new Date(t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+    new Date(t).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
   return (
     <div className="screen">
-      <h1>Admin</h1>
+      <h1>{tr("Admin")}</h1>
       {err && <div className="card error">{err}</div>}
-      <h2>Chansons</h2>
+      <h2>{tr("Chansons")}</h2>
       <div className="card">
         <ul className="plain songs">
           {projects.map((p) => (
             <li key={p.id} className="row">
               <a href={`#/admin/songs/${p.id}`} className="btn small">
-                Modifier
+                {tr("Modifier")}
               </a>
               <a href={`#/p/${p.id}`}>{p.title}</a>
               <span className="muted small">
-                {p.meta.pistes.length} voix · {Math.round(p.frames / p.sampleRate / 6) / 10} min
-                {p.archived ? " · archivée" : ""}
+                {p.meta.pistes.length} {tr("voix ·")} {Math.round(p.frames / p.sampleRate / 6) / 10}{" "}
+                {tr("min")}
+                {p.archived ? tr(" · archivée") : ""}
               </span>
             </li>
           ))}
         </ul>
         <a href="#/admin/songs/new" className="btn accent">
-          + Nouvelle chanson
+          {tr("+ Nouvelle chanson")}
         </a>
       </div>
-      <h2>Travaux en cours</h2>
+      <h2>{tr("Travaux en cours")}</h2>
       {projects
         .filter((p) => !p.archived)
         .map((p) => {
@@ -104,18 +106,18 @@ function AdminHome() {
               {!d ? (
                 <p className="muted">…</p>
               ) : d.tracks.length === 0 ? (
-                <p className="muted">Aucune piste.</p>
+                <p className="muted">{tr("Aucune piste.")}</p>
               ) : (
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Nom</th>
-                        <th>Voix</th>
-                        <th>Prises</th>
-                        <th>Comp</th>
-                        <th>Validée</th>
-                        <th>Dernière activité</th>
+                        <th>{tr("Nom")}</th>
+                        <th>{tr("Voix")}</th>
+                        <th>{tr("Prises")}</th>
+                        <th>{tr("Comp")}</th>
+                        <th>{tr("Validée")}</th>
+                        <th>{tr("Dernière activité")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -128,12 +130,12 @@ function AdminHome() {
                             <td>{t.takes?.length ?? "–"}</td>
                             <td>
                               {t.comp.segments.length
-                                ? `${t.comp.segments.length} morceau(x)`
+                                ? tr("{length} morceau(x)", { length: t.comp.segments.length })
                                 : "vide"}
                             </td>
                             <td>
                               {v
-                                ? `v${v.n}${t.updatedAt > v.createdAt ? " (modifiée depuis)" : ""}`
+                                ? `v${v.n}${t.updatedAt > v.createdAt ? tr(" (modifiée depuis)") : ""}`
                                 : "non"}
                             </td>
                             <td>{when(t.updatedAt)}</td>
@@ -146,14 +148,15 @@ function AdminHome() {
               )}
               {d && d.mixes.length > 0 && (
                 <p className="muted small">
-                  Mix principal : v{d.mixes[d.mixes.length - 1]!.n} du{" "}
+                  {tr("Mix principal : v")}
+                  {d.mixes[d.mixes.length - 1]!.n} {tr("du")}{" "}
                   {when(d.mixes[d.mixes.length - 1]!.createdAt)}
                 </p>
               )}
             </div>
           );
         })}
-      <h2>Chanteurs</h2>
+      <h2>{tr("Chanteurs")}</h2>
       <div className="card">
         <ul className="plain singers">
           {singers.map((s) => (
@@ -161,7 +164,7 @@ function AdminHome() {
               <input
                 type="color"
                 value={s.color}
-                title="Couleur du chanteur"
+                title={tr("Couleur du chanteur")}
                 onChange={async (e) => {
                   const color = e.target.value;
                   setSingers((l) => l.map((x) => (x.id === s.id ? { ...x, color } : x)));
@@ -177,7 +180,9 @@ function AdminHome() {
               </span>
               <label
                 className="row nowrap small"
-                title="Voit les prises de tout le monde ; choisir ce nom demande le mot de passe admin"
+                title={tr(
+                  "Voit les prises de tout le monde ; choisir ce nom demande le mot de passe admin",
+                )}
               >
                 <input
                   type="checkbox"
@@ -191,12 +196,12 @@ function AdminHome() {
                     }
                   }}
                 />
-                admin
+                {tr("admin")}
               </label>
               <button
                 className="btn small"
                 onClick={async () => {
-                  const name = window.prompt("Nouveau nom", s.name);
+                  const name = window.prompt(tr("Nouveau nom"), s.name);
                   if (!name) return;
                   try {
                     await api.patchSinger(s.id, { name });
@@ -206,7 +211,7 @@ function AdminHome() {
                   }
                 }}
               >
-                Renommer
+                {tr("Renommer")}
               </button>
               <button
                 className="btn small danger"
@@ -219,7 +224,7 @@ function AdminHome() {
                   }
                 }}
               >
-                Supprimer
+                {tr("Supprimer")}
               </button>
             </li>
           ))}
@@ -241,11 +246,11 @@ function AdminHome() {
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="Prénom"
+            placeholder={tr("Prénom")}
             maxLength={40}
           />
           <button className="btn small accent" disabled={newName.trim().length < 2}>
-            Ajouter
+            {tr("Ajouter")}
           </button>
         </form>
       </div>

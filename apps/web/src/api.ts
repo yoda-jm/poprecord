@@ -1,3 +1,4 @@
+import { tr, tServer } from "./i18n";
 /** Server API (see apps/server/src/api.ts). */
 export interface Singer {
   id: string;
@@ -147,7 +148,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     credentials: "same-origin",
   });
   const data = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new ApiError(r.status, data.error || `Erreur ${r.status}`);
+  if (!r.ok)
+    throw new ApiError(
+      r.status,
+      data.error ? tServer(data.error) : tr("Erreur {status}", { status: r.status }),
+    );
   return data;
 }
 
@@ -164,10 +169,12 @@ export function upload<T>(path: string, blob: Blob, onProgress?: (f: number) => 
         : ko(
             new ApiError(
               x.status,
-              (x.response as { error?: string })?.error || `Erreur ${x.status}`,
+              (x.response as { error?: string })?.error
+                ? tServer((x.response as { error: string }).error)
+                : tr("Erreur {status}", { status: x.status }),
             ),
           );
-    x.onerror = () => ko(new ApiError(0, "Réseau indisponible"));
+    x.onerror = () => ko(new ApiError(0, tr("Réseau indisponible")));
     x.send(blob);
   });
 }

@@ -1,4 +1,5 @@
 /** Canvas drawing for the timeline (ruler, lanes, comp, takes). */
+import { tr } from "../i18n";
 import type { Comp } from "../api";
 import type { Peaks } from "../audio/peaks";
 import { takeColor } from "../audio/comp";
@@ -211,7 +212,7 @@ export function drawComp(
   if (!comp.segments.length) {
     g.fillStyle = "rgba(22,22,29,0.45)";
     g.font = "12px system-ui, sans-serif";
-    g.fillText("vide — enregistre une prise", 8, h / 2 + 4);
+    g.fillText(tr("vide — enregistre une prise"), 8, h / 2 + 4);
   }
 }
 

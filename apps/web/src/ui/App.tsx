@@ -9,7 +9,9 @@ import { SongEditor } from "./SongEditor";
 import { Lab } from "./Lab";
 import { AdminLinkRedeem } from "./AdminLink";
 import { Tutos } from "./Tutos";
+import { LangSwitch } from "./LangSwitch";
 
+import { tr } from "../i18n";
 function useHash(): string {
   const [h, setH] = useState(location.hash);
   useEffect(() => {
@@ -42,7 +44,7 @@ export function App() {
       <div className="screen center">
         <div className="card error">{error}</div>
         <button className="btn" onClick={() => void refresh()}>
-          Réessayer
+          {tr("Réessayer")}
         </button>
       </div>
     );
@@ -61,7 +63,7 @@ export function App() {
     return <Tutos />;
   const link = /^#\/admin-link\/([A-Za-z0-9_-]+)/.exec(hash);
   if (link) return <AdminLinkRedeem token={link[1]!} onDone={() => void refresh()} />;
-  if (me === null) return <div className="screen center">Chargement…</div>;
+  if (me === null) return <div className="screen center">{tr("Chargement…")}</div>;
   if (me === "out") return <Login onDone={refresh} />;
   const lab =
     location.pathname.replace(/\/$/, "") === "/debug/logicx" || hash.startsWith("#/debug/logicx");
@@ -86,20 +88,26 @@ export function App() {
           PopRecord
         </a>
         <nav>
-          <a href="/tutos" target="_blank" rel="noopener" title="Les tutos vidéo (nouvel onglet)">
-            📺<span className="nav-label"> Tutos</span>
+          <LangSwitch />
+          <a
+            href="/tutos"
+            target="_blank"
+            rel="noopener"
+            title={tr("Les tutos vidéo (nouvel onglet)")}
+          >
+            📺<span className="nav-label"> {tr("Tutos")}</span>
           </a>
           <a href="#/reglages" aria-current={hash.startsWith("#/reglages") ? "page" : undefined}>
-            🎙 Micro
+            {tr("🎙 Micro")}
           </a>
           {(me.admin || me.singer?.admin) && (
             <a href="#/admin" aria-current={hash.startsWith("#/admin") ? "page" : undefined}>
-              ⚙ Admin
+              {tr("⚙ Admin")}
             </a>
           )}
           <button
             className="who"
-            title="Changer de nom"
+            title={tr("Changer de nom")}
             onClick={async () => {
               await api.forgetSinger();
               await refresh();

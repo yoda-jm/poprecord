@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 
+import { tr } from "../i18n";
 /** Whether the server can send admin links by e-mail (asked once per page load). */
 let options: Promise<boolean> | null = null;
 export function useMagicLink(): boolean {
@@ -32,8 +33,13 @@ export function AdminLinkAsk({ singerId, compact }: { singerId?: string; compact
       const r = await api.adminLink(singerId ? { singerId } : { email });
       setMsg(
         r.sentTo
-          ? `Lien envoyé à ${r.sentTo}. Ouvre-le sur cet appareil (valable 15 minutes, une seule fois).`
-          : "Si cette adresse est celle d'un admin, un lien vient de partir. Ouvre-le sur cet appareil (valable 15 minutes, une seule fois).",
+          ? tr(
+              "Lien envoyé à {sentTo}. Ouvre-le sur cet appareil (valable 15 minutes, une seule fois).",
+              { sentTo: r.sentTo },
+            )
+          : tr(
+              "Si cette adresse est celle d'un admin, un lien vient de partir. Ouvre-le sur cet appareil (valable 15 minutes, une seule fois).",
+            ),
       );
     } catch (x) {
       setErr((x as Error).message);
@@ -45,7 +51,7 @@ export function AdminLinkAsk({ singerId, compact }: { singerId?: string; compact
     <div className={`admin-link ${compact ? "compact" : ""}`}>
       {!singerId && (
         <label>
-          Ton adresse e-mail admin
+          {tr("Ton adresse e-mail admin")}
           <input
             type="email"
             autoComplete="email"
@@ -60,7 +66,7 @@ export function AdminLinkAsk({ singerId, compact }: { singerId?: string; compact
         disabled={busy || (!singerId && !email.includes("@"))}
         onClick={() => void send()}
       >
-        {busy ? "Envoi…" : "📧 Recevoir un lien admin par e-mail"}
+        {busy ? tr("Envoi…") : tr("📧 Recevoir un lien admin par e-mail")}
       </button>
       {msg && <div className="muted small">{msg}</div>}
       {err && <div className="error-text">{err}</div>}
@@ -90,11 +96,11 @@ export function AdminLinkRedeem({ token, onDone }: { token: string; onDone: () =
         <div className="card form">
           <div className="error-text">{err}</div>
           <a className="btn" href="#/">
-            Continuer
+            {tr("Continuer")}
           </a>
         </div>
       ) : (
-        <p className="muted">Ouverture de l'accès admin…</p>
+        <p className="muted">{tr("Ouverture de l'accès admin…")}</p>
       )}
     </div>
   );

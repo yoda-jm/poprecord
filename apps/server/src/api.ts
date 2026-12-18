@@ -17,7 +17,7 @@ import { join } from "node:path";
 import type { Auth, Ctx } from "./auth.ts";
 import type { Row, Store } from "./db.ts";
 import { newId, now } from "./db.ts";
-import { HttpError, fail, json, readJson, receiveFile, sendFile } from "./http.ts";
+import { HttpError, fail, json, readJson, receiveFile, sendFile, langOf } from "./http.ts";
 import { encodeMono24, readMono24, readWavInfo, wavHeader, type WavInfo } from "./wav.ts";
 import { renderComp, type TakeAudio } from "./comp.ts";
 import { writeZip, zipSize, type ZipEntry } from "./zip.ts";
@@ -711,9 +711,9 @@ export class Api {
     });
 
     // ---- export of a track's takes for a DAW (Logic...) ----
-    r("GET", "/api/tracks/:id/export", "singer", async (_req, res, ctx, [id], q) => {
+    r("GET", "/api/tracks/:id/export", "singer", async (req, res, ctx, [id], q) => {
       if (q.get("format") === "logic") await this.exportTrackLogic(res, id!, ctx);
-      else await this.exportTrack(res, id!, ctx);
+      else await this.exportTrack(res, id!, ctx, langOf(req));
     });
     // ---- the whole song as a Logic Pro project: guides, validated voices, last mix, notes ----
     r("GET", "/api/projects/:id/logic", "singer", async (_req, res, _ctx, [pid]) => {
@@ -825,8 +825,8 @@ export class Api {
       json(res, 200, { ok: true, size });
     });
     // ---- every singer: guides, validated voices and the last mix of a project, all from the song's start ----
-    r("GET", "/api/projects/:id/stems", "singer", async (_req, res, _ctx, [pid]) => {
-      await this.exportStems(res, pid!);
+    r("GET", "/api/projects/:id/stems", "singer", async (req, res, _ctx, [pid]) => {
+      await this.exportStems(res, pid!, langOf(req));
     });
   }
 
@@ -879,7 +879,12 @@ export class Api {
     const singer = this.singer(String(t.singer_id))?.name ?? "?";
     return `${p.title} - ${piste}${t.label ? ` (${t.label})` : ""} - ${singer}`;
   }
-  private async exportStems(res: ServerResponse, pid: string): Promise<void> {
+  private async exportStems(
+    res: ServerResponse,
+    pid: string,
+    lang: "fr" | "en" = "fr",
+  ): Promise<void> {
+    const en = lang === "en";
     const p = this.project(pid);
     const root = fileName(`${p.title} - stems`);
     const rate = Number(p.sample_rate);
@@ -915,7 +920,7 @@ export class Api {
       if (!v) continue;
       const name = this.trackName(t).slice(String(p.title).length + 3);
       const e = this.padded(
-        `${root}/Voix validées/${fileName(name)} v${v.n}.wav`,
+        `${root}/${en ? "Validated voices" : "Voix validées"}/${fileName(name)} v${v.n}.wav`,
         this.path(pid, "versions", String(v.file)),
         0,
       );
@@ -934,22 +939,36 @@ export class Api {
       if (e) entries.push(e);
     }
     const readme = Buffer.from(
-      [
-        `${p.title} — stems`,
-        "",
-        `Tous les fichiers commencent au tout début du morceau (${rate} Hz) : posés au début`,
-        "d'un projet (Logic, Audacity, GarageBand...), ils sont calés entre eux.",
-        "",
-        "  Guides/          les pistes de travail (disque, voix du disque, notes de chaque voix, clic...)",
-        "  Voix validées/   la dernière version validée de chaque chanteur",
-        mix ? `  Mix ${mix.n}.wav        le dernier mix principal` : "",
-        "",
-        skipped.length ? `Non inclus (décalés et pas en WAV) : ${skipped.join(", ")}` : "",
-      ].join("\r\n"),
+      (en
+        ? [
+            `${p.title} — stems`,
+            "",
+            `Every file starts at the very start of the song (${rate} Hz): placed at the start`,
+            "of a project (Logic, Audacity, GarageBand...), they line up with each other.",
+            "",
+            "  Guides/            the working tracks (record, its voices, notes of each voice, click...)",
+            "  Validated voices/  the latest validated version of each singer",
+            mix ? `  Mix ${mix.n}.wav          the latest main mix` : "",
+            "",
+            skipped.length ? `Not included (offset and not WAV): ${skipped.join(", ")}` : "",
+          ]
+        : [
+            `${p.title} — stems`,
+            "",
+            `Tous les fichiers commencent au tout début du morceau (${rate} Hz) : posés au début`,
+            "d'un projet (Logic, Audacity, GarageBand...), ils sont calés entre eux.",
+            "",
+            "  Guides/          les pistes de travail (disque, voix du disque, notes de chaque voix, clic...)",
+            "  Voix validées/   la dernière version validée de chaque chanteur",
+            mix ? `  Mix ${mix.n}.wav        le dernier mix principal` : "",
+            "",
+            skipped.length ? `Non inclus (décalés et pas en WAV) : ${skipped.join(", ")}` : "",
+          ]
+      ).join("\r\n"),
       "utf8",
     );
     entries.unshift({
-      name: `${root}/LISEZMOI.txt`,
+      name: `${root}/${en ? "README" : "LISEZMOI"}.txt`,
       size: readme.length,
       open: async function* () {
         yield readme;
@@ -1208,7 +1227,13 @@ export class Api {
   }
 
   // ---------- export ----------
-  private async exportTrack(res: ServerResponse, id: string, ctx: Ctx): Promise<void> {
+  private async exportTrack(
+    res: ServerResponse,
+    id: string,
+    ctx: Ctx,
+    lang: "fr" | "en" = "fr",
+  ): Promise<void> {
+    const en = lang === "en";
     const t = this.ownTrack(id, ctx, true);
     const p = this.project(String(t.project_id));
     const meta = JSON.parse(String(p.meta)) as Meta;
@@ -1225,7 +1250,7 @@ export class Api {
     for (const k of takes) {
       const label = String(k.label) ? ` - ${fileName(String(k.label))}` : "";
       const e = padded(
-        `${root}/Prises/Prise ${String(k.n).padStart(2, "0")}${label}.wav`,
+        `${root}/${en ? "Takes/Take" : "Prises/Prise"} ${String(k.n).padStart(2, "0")}${label}.wav`,
         this.path(String(p.id), "takes", String(k.file)),
         Number(k.start_frame),
       );
@@ -1237,7 +1262,7 @@ export class Api {
     );
     if (v) {
       const e = padded(
-        `${root}/Version validée v${v.n}.wav`,
+        `${root}/${en ? "Validated version" : "Version validée"} v${v.n}.wav`,
         this.path(String(p.id), "versions", String(v.file)),
         0,
       );
@@ -1259,32 +1284,56 @@ export class Api {
       else skipped.push(String(x.name));
     }
     const readme = Buffer.from(
-      [
-        `${p.title} — ${piste} — ${singer}`,
-        "",
-        `Tous les fichiers commencent au tout début du morceau (${rate} Hz, 24 bits) :`,
-        "posés au début du projet, ils sont calés entre eux et avec les guides.",
-        "",
-        "Dans Logic Pro :",
-        `  1. Nouveau projet vide, fréquence d'échantillonnage ${rate / 1000} kHz`,
-        "     (Fichier > Réglages du projet > Audio).",
-        "  2. Glisse les prises (dossier Prises) dans une même piste en maintenant le début",
-        "     de la région au tout début du projet (position 1 1 1 1) : Logic en fait un",
-        "     dossier de prises. Les guides dans d'autres pistes, au même endroit.",
-        "  3. Choisis tes passages (comping), corrige la justesse (Flex Pitch...).",
-        "  4. Exporte la piste corrigée en un seul fichier qui commence au début du projet :",
-        "     Fichier > Exporter > Piste en tant que fichier audio (ou Bounce en place, puis",
-        "     exporter la région, en vérifiant qu'elle part du début du projet).",
-        "  5. Dans PopRecord, sur ta piste : « Importer une prise » et choisis ce fichier.",
-        "     Il arrive comme une nouvelle prise ; PopRecord vérifie le calage avec tes",
-        "     autres prises et le corrige si le fichier ne commence pas au début.",
-        "",
-        skipped.length ? `Guides non inclus (format non WAV) : ${skipped.join(", ")}` : "",
-      ].join("\r\n"),
+      (en
+        ? [
+            `${p.title} — ${piste} — ${singer}`,
+            "",
+            `Every file starts at the very start of the song (${rate} Hz, 24-bit):`,
+            "placed at the start of a project, they line up with each other and with the guides.",
+            "",
+            "In Logic Pro:",
+            `  1. New empty project, sample rate ${rate / 1000} kHz`,
+            "     (File > Project Settings > Audio).",
+            "  2. Drag the takes (Takes folder) onto one track, keeping the start of the region",
+            "     at the very start of the project (position 1 1 1 1): Logic makes a take",
+            "     folder of them. The guides on other tracks, at the same place.",
+            "  3. Pick your passages (comping), fix the pitch (Flex Pitch...).",
+            "  4. Export the corrected track as one file starting at the start of the project:",
+            "     File > Export > Track as Audio File (or Bounce in Place, then export the",
+            "     region, checking that it starts at the start of the project).",
+            '  5. In PopRecord, on your track: "Import a take" and pick that file.',
+            "     It arrives as a new take; PopRecord checks its alignment with your other",
+            "     takes and fixes it if the file does not start at the start.",
+            "",
+            skipped.length ? `Guides not included (not WAV): ${skipped.join(", ")}` : "",
+          ]
+        : [
+            `${p.title} — ${piste} — ${singer}`,
+            "",
+            `Tous les fichiers commencent au tout début du morceau (${rate} Hz, 24 bits) :`,
+            "posés au début du projet, ils sont calés entre eux et avec les guides.",
+            "",
+            "Dans Logic Pro :",
+            `  1. Nouveau projet vide, fréquence d'échantillonnage ${rate / 1000} kHz`,
+            "     (Fichier > Réglages du projet > Audio).",
+            "  2. Glisse les prises (dossier Prises) dans une même piste en maintenant le début",
+            "     de la région au tout début du projet (position 1 1 1 1) : Logic en fait un",
+            "     dossier de prises. Les guides dans d'autres pistes, au même endroit.",
+            "  3. Choisis tes passages (comping), corrige la justesse (Flex Pitch...).",
+            "  4. Exporte la piste corrigée en un seul fichier qui commence au début du projet :",
+            "     Fichier > Exporter > Piste en tant que fichier audio (ou Bounce en place, puis",
+            "     exporter la région, en vérifiant qu'elle part du début du projet).",
+            "  5. Dans PopRecord, sur ta piste : « Importer une prise » et choisis ce fichier.",
+            "     Il arrive comme une nouvelle prise ; PopRecord vérifie le calage avec tes",
+            "     autres prises et le corrige si le fichier ne commence pas au début.",
+            "",
+            skipped.length ? `Guides non inclus (format non WAV) : ${skipped.join(", ")}` : "",
+          ]
+      ).join("\r\n"),
       "utf8",
     );
     entries.unshift({
-      name: `${root}/LISEZMOI.txt`,
+      name: `${root}/${en ? "README" : "LISEZMOI"}.txt`,
       size: readme.length,
       open: async function* () {
         yield readme;
