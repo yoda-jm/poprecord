@@ -98,7 +98,7 @@ export function App() {
             📺<span className="nav-label"> {tr("Tutos")}</span>
           </a>
           <a href="#/reglages" aria-current={hash.startsWith("#/reglages") ? "page" : undefined}>
-            {tr("🎙 Micro")}
+            🎙<span className="nav-label"> {tr("🎙 Micro").replace(/^🎙\s*/, "")}</span>
           </a>
           {(me.admin || me.singer?.admin) && (
             <a href="#/admin" aria-current={hash.startsWith("#/admin") ? "page" : undefined}>

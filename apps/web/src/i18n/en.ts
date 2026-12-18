@@ -84,7 +84,7 @@ export const EN: Record<string, string> = {
   "🎙 Micro": "🎙 Mic",
   "⚙ Admin": "⚙ Admin",
   "Changer de nom": "Change name",
-  "Changer de langue": "Change language",
+  Langue: "Language",
 
   // ---- effects ----
   "Double-clic : valeur par défaut": "Double-click: default value",
