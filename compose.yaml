@@ -14,8 +14,22 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      # Audio in its own folder, config.json in its own folder (see the volumes below).
+      # Remove these two lines to keep everything in /app/data.
+      POPRECORD_MEDIA: /app/media
+      POPRECORD_CONFIG: /app/config
     volumes:
+      # Database, tutorials (and the audio and config.json if the lines above are removed).
       - poprecord-data:/app/data
+      # The audio files (takes, guides, mixes): use a host folder to keep them on a big disk,
+      # e.g. "/srv/choir-audio:/app/media" (the folder must be writable by uid 1000).
+      - poprecord-media:/app/media
+      # config.json (hashed passwords, e-mail settings): e.g. "./config:/app/config".
+      # It may be mounted read-only (":ro") once written: settings from .env then apply in memory.
+      - poprecord-config:/app/config
 
 volumes:
   poprecord-data:
+  poprecord-media:
+  poprecord-config:

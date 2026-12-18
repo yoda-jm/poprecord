@@ -6,13 +6,14 @@
  *   - or, without the admin password, a single-use link sent by e-mail to an admin address
  *     (`admins` in config.json, sent through `mail`) raises the session that opens it the same way;
  *   - the mixer uses a bearer API token (admin rights, no session).
- * Secrets live in <data>/config.json (hashes only): written at start-up from the environment
- * (see configFromEnv), generated on a first start without any, or written by a deploy script.
+ * Secrets live in config.json (hashes only; <data>/config.json unless POPRECORD_CONFIG says
+ * otherwise): written at start-up from the environment (see configFromEnv), generated on a first
+ * start without any, or written by a deploy script. A read-only config.json is fine: settings
+ * from the environment are then kept in memory.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { readFileSync, statSync, writeFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
 import type { Store } from "./db.ts";
 import { now } from "./db.ts";
 import { clientIp, cookies, fail } from "./http.ts";
@@ -39,8 +40,14 @@ export interface Secrets {
  *   POPRECORD_ADMIN_EMAILS ("Name=address,address": admins who may get a link by e-mail)
  *   POPRECORD_MAIL_HOST, _PORT (25), _FROM, _FROM_NAME, _USER, _PASS, _STARTTLS (1/0), _TLS_VERIFY (1/0)
  *   POPRECORD_LOGIC_LAB (off | key | open)
+ * Any of them may instead be read from a file: POPRECORD_GROUP_PASSWORD_FILE=/run/secrets/… (the
+ * file's content, trimmed), as with Docker secrets.
  */
-export function configFromEnv(env: Record<string, string | undefined>): Secrets {
+export function configFromEnv(env0: Record<string, string | undefined>): Secrets {
+  const env: Record<string, string | undefined> = { ...env0 };
+  for (const [k, v] of Object.entries(env0))
+    if (k.startsWith("POPRECORD_") && k.endsWith("_FILE") && v && !env0[k.slice(0, -5)])
+      env[k.slice(0, -5)] = readFileSync(v, "utf8").trim();
   const out: Secrets = {};
   if (env.POPRECORD_GROUP_PASSWORD) out.groupPassword = hashPassword(env.POPRECORD_GROUP_PASSWORD);
   if (env.POPRECORD_ADMIN_PASSWORD) out.adminPassword = hashPassword(env.POPRECORD_ADMIN_PASSWORD);
@@ -115,11 +122,14 @@ export class Auth {
   private store: Store;
   private file: string;
   private cache: { mtime: number; secrets: Secrets } = { mtime: -1, secrets: {} };
+  /** settings that could not be written (read-only config.json), kept in memory */
+  private overlay: Secrets = {};
   private failures = new Map<string, { n: number; until: number }>();
 
-  constructor(store: Store, dataDir: string) {
+  /** `configFile`: path of config.json */
+  constructor(store: Store, configFile: string) {
     this.store = store;
-    this.file = join(dataDir, "config.json");
+    this.file = configFile;
   }
 
   secrets(): Secrets {
@@ -131,35 +141,52 @@ export class Auth {
     } catch {
       this.cache = { mtime: -1, secrets: {} };
     }
-    return this.cache.secrets;
-  }
-
-  /** Merge settings into config.json (written atomically, owner-only). */
-  update(fields: Secrets): void {
-    const s = { ...this.secrets(), ...fields };
-    writeFileSync(this.file + ".tmp", JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
-    renameSync(this.file + ".tmp", this.file);
+    return Object.keys(this.overlay).length
+      ? { ...this.cache.secrets, ...this.overlay }
+      : this.cache.secrets;
   }
 
   /**
-   * First start without any password: generate the group password, the admin password and the
-   * API token, keep their hashes and return them in plain (to be shown once, in the server log).
+   * Merge settings into config.json (written atomically, owner-only). Returns false when the file
+   * cannot be written (read-only mount): the settings are then kept in memory for this run.
    */
-  firstStart(): { group: string; admin: string; api: string } | null {
+  update(fields: Secrets): boolean {
+    const s = { ...this.secrets(), ...fields };
+    try {
+      writeFileSync(this.file + ".tmp", JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
+      renameSync(this.file + ".tmp", this.file);
+      return true;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "EROFS" && code !== "EACCES" && code !== "EPERM") throw e;
+      this.overlay = { ...this.overlay, ...fields };
+      return false;
+    }
+  }
+
+  /**
+   * Secrets still missing (first start, or only some given): generate them, keep their hashes and
+   * return them in plain, to be shown once in the server log.
+   */
+  firstStart(): { group?: string; admin?: string; api?: string; kept: boolean } | null {
     const s = this.secrets();
-    if (s.groupPassword || s.adminPassword || s.apiToken) return null;
     const words = ["chorus", "refrain", "harmony", "tempo", "melody", "unison", "canon", "tutti"];
-    const plain = {
-      group: `${words[randomBytes(1)[0]! % words.length]}-${1000 + (randomBytes(2).readUInt16BE() % 9000)}`,
-      admin: randomBytes(12).toString("base64url"),
-      api: randomBytes(32).toString("base64url"),
-    };
-    this.update({
-      groupPassword: hashPassword(plain.group),
-      adminPassword: hashPassword(plain.admin),
-      apiToken: sha256(plain.api),
-    });
-    return plain;
+    const plain: { group?: string; admin?: string; api?: string } = {};
+    const fields: Secrets = {};
+    if (!s.groupPassword) {
+      plain.group = `${words[randomBytes(1)[0]! % words.length]}-${1000 + (randomBytes(2).readUInt16BE() % 9000)}`;
+      fields.groupPassword = hashPassword(plain.group);
+    }
+    if (!s.adminPassword) {
+      plain.admin = randomBytes(12).toString("base64url");
+      fields.adminPassword = hashPassword(plain.admin);
+    }
+    if (!s.apiToken) {
+      plain.api = randomBytes(32).toString("base64url");
+      fields.apiToken = sha256(plain.api);
+    }
+    if (!Object.keys(fields).length) return null;
+    return { ...plain, kept: this.update(fields) };
   }
 
   ctx(req: IncomingMessage): Ctx {

@@ -1,6 +1,9 @@
 # PopRecord: one image with the API server (Node, no dependencies) and the built web app.
 #   docker build -t poprecord .        (or: docker compose up -d, see compose.yaml)
-# Data (projects, takes, mixes, config.json) lives in /app/data: mount a volume there.
+# Everything lives in /app/data (database, config.json, audio in media/) unless told otherwise:
+#   POPRECORD_MEDIA=/app/media     the audio files in their own mount
+#   POPRECORD_CONFIG=/app/config   config.json in its own mount (may be read-only)
+# The server runs as uid/gid 1000: bind-mounted folders must be writable by it.
 
 FROM node:24-slim AS build
 WORKDIR /src
@@ -19,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends flac python3 \
 WORKDIR /app
 COPY --from=build /src/apps/server/src /app/server
 COPY --from=build /src/apps/web/dist /app/web
-RUN mkdir -p /app/data && chown node:node /app/data
+RUN mkdir -p /app/data /app/media /app/config && chown node:node /app/data /app/media /app/config
 ENV NODE_ENV=production PORT=8080 POPRECORD_DATA=/app/data POPRECORD_WEB=/app/web
 USER node
 EXPOSE 8080

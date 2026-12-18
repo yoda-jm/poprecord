@@ -1,14 +1,16 @@
 /**
  * PopRecord server: JSON API + media under /api, the built web app everywhere else.
  *
- * Env: PORT (8080), POPRECORD_DATA (data folder, /app/data in the container), POPRECORD_WEB
- * (built app, default ../../web/dist), and the settings of configFromEnv (auth.ts): passwords and
+ * Env: PORT (8080), POPRECORD_DATA (data folder: database, tutorials; /app/data in the
+ * container), POPRECORD_MEDIA (audio files, default <data>/media), POPRECORD_CONFIG (config.json,
+ * or a folder for it; default <data>/config.json), POPRECORD_WEB (built app, default
+ * ../../web/dist), and the settings of configFromEnv (auth.ts): passwords and
  * token (hashed into <data>/config.json; they can be removed from the environment afterwards),
  * public URL, admin e-mails, SMTP relay, Logic lab. With no password anywhere, the first start
  * generates them and prints them once in the log.
  */
 import { createServer } from "node:http";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
 import { Store } from "./db.ts";
 import { Auth, configFromEnv } from "./auth.ts";
@@ -17,26 +19,38 @@ import { json, sendFile } from "./http.ts";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const DATA = resolve(process.env.POPRECORD_DATA ?? "data");
+const MEDIA = resolve(process.env.POPRECORD_MEDIA || join(DATA, "media"));
+const CONFIG = (() => {
+  const c = resolve(process.env.POPRECORD_CONFIG || join(DATA, "config.json"));
+  return existsSync(c) && statSync(c).isDirectory() ? join(c, "config.json") : c;
+})();
+mkdirSync(DATA, { recursive: true });
+mkdirSync(MEDIA, { recursive: true });
 const WEB = resolve(process.env.POPRECORD_WEB ?? join(import.meta.dirname, "../../web/dist"));
 
 const store = new Store(DATA);
-const auth = new Auth(store, DATA);
+const auth = new Auth(store, CONFIG);
 const fromEnv = configFromEnv(process.env);
-if (Object.keys(fromEnv).length) auth.update(fromEnv);
+if (Object.keys(fromEnv).length && !auth.update(fromEnv))
+  console.log(`${CONFIG} is read-only: the settings from the environment are kept in memory only.`);
 const generated = auth.firstStart();
 if (generated)
   console.log(
     [
       "",
-      "PopRecord: first start, secrets generated (shown only this once; only their hashes are kept)",
-      `  group password (singers): ${generated.group}`,
-      `  admin password:           ${generated.admin}`,
-      `  API token (tools/mixer):  ${generated.api}`,
+      generated.kept
+        ? "PopRecord: secrets generated (first start; shown only this once, only their hashes are kept)"
+        : `PopRecord: secrets generated, but ${CONFIG} is read-only: they are valid until the next restart only. Set them in the environment instead.`,
+      generated.group && `  group password (singers): ${generated.group}`,
+      generated.admin && `  admin password:           ${generated.admin}`,
+      generated.api && `  API token (tools/mixer):  ${generated.api}`,
       "Change them later with POPRECORD_GROUP_PASSWORD / POPRECORD_ADMIN_PASSWORD / POPRECORD_API_TOKEN.",
       "",
-    ].join("\n"),
+    ]
+      .filter((l) => l !== undefined)
+      .join("\n"),
   );
-const api = new Api(store, auth, DATA);
+const api = new Api(store, auth, DATA, MEDIA);
 
 const SECURITY: Record<string, string> = {
   "Content-Security-Policy":
@@ -68,7 +82,9 @@ const server = createServer(async (req, res) => {
 });
 server.requestTimeout = 0; // long uploads
 server.headersTimeout = 60_000;
-server.listen(PORT, () => console.log(`PopRecord on :${PORT} (data ${DATA})`));
+server.listen(PORT, () =>
+  console.log(`PopRecord on :${PORT} (data ${DATA}, media ${MEDIA}, config ${CONFIG})`),
+);
 
 const stop = () => server.close(() => process.exit(0));
 process.on("SIGTERM", stop);

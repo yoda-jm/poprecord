@@ -24,6 +24,38 @@ docker compose logs poprecord
 The image can also be pulled instead of built: `ghcr.io/yoda-jm/poprecord:latest` (or a version
 tag), as in `compose.yaml`.
 
+## Folders
+
+The container keeps its state in three places, each of which can be a Docker volume or a folder
+of the host:
+
+| In the container | Set by             | What                                                                    |
+| ---------------- | ------------------ | ----------------------------------------------------------------------- |
+| `/app/data`      | `POPRECORD_DATA`   | SQLite database, tutorial videos, Logic lab files.                      |
+| `/app/media`     | `POPRECORD_MEDIA`  | The audio: guides, takes, validated voices, mixes. By far the largest.  |
+| `/app/config`    | `POPRECORD_CONFIG` | `config.json`: hashed passwords and token, public URL, e-mail settings. |
+
+`compose.yaml` mounts all three. Without `POPRECORD_MEDIA` and `POPRECORD_CONFIG`, the audio and
+`config.json` simply live in the data folder (`<data>/media`, `<data>/config.json`).
+
+To keep the audio on another disk, or the configuration with your other server settings, use
+host folders:
+
+```yaml
+volumes:
+  - poprecord-data:/app/data
+  - /srv/choir-audio:/app/media
+  - ./config:/app/config
+```
+
+The server runs as uid/gid 1000: give it the folders first (`sudo chown -R 1000:1000
+/srv/choir-audio ./config`). `POPRECORD_CONFIG` may also name the file itself
+(`/app/config/poprecord.json`).
+
+The configuration may be mounted **read-only** (`./config:/app/config:ro`) once `config.json`
+has been written: the server reads it, and settings given in the environment then apply in
+memory only, for that run.
+
 ## Settings
 
 Everything goes in `.env` (read by `compose.yaml`) or in the container's environment. At each
@@ -40,6 +72,9 @@ and the token; values not given keep what `config.json` already holds.
 | `POPRECORD_ADMIN_EMAILS`                                                                            | Admins who may receive a single-use admin link: `Name=address,address`. `Name` is the admin's name in the app.       |
 | `POPRECORD_MAIL_HOST`, `_PORT`, `_FROM`, `_FROM_NAME`, `_USER`, `_PASS`, `_STARTTLS`, `_TLS_VERIFY` | SMTP relay for those links.                                                                                          |
 | `POPRECORD_LOGIC_LAB`                                                                               | `off` (default), `key` or `open`: the Logic Pro test lab at `/debug/logicx`, for people working on the Logic export. |
+
+**Secrets in files.** Each variable can be read from a file instead, as with Docker secrets:
+`POPRECORD_GROUP_PASSWORD_FILE=/run/secrets/group_password` (the file's content, trimmed).
 
 **First start.** If no password is set anywhere, the server generates the group password, the
 admin password and the API token, and prints them once in the log. Only their hashes are kept:
@@ -61,12 +96,14 @@ allow at least 600 MB, and do not time out slow uploads.
 
 ## Backups
 
-All the state is in the data volume (`/app/data` in the container):
+All the state is in the three folders above:
 
-- `config.json`: hashed secrets and settings;
-- `poprecord.db` (+ `-wal`, `-shm`): SQLite database (songs, singers, takes, comps, versions);
-- `media/`: the audio files;
-- `tutos/`: the tutorial videos, if you publish some.
+- `poprecord.db` (+ `-wal`, `-shm`) in the data folder: SQLite database (songs, singers, takes,
+  comps, versions);
+- `tutos/` in the data folder: the tutorial videos, if you publish some;
+- the media folder: the audio files (never modified once written, so an incremental copy such as
+  `rsync` is cheap);
+- `config.json`: hashed secrets and settings.
 
 Back up the whole folder, ideally with the container stopped, or use `sqlite3 poprecord.db
 ".backup backup.db"` for a consistent copy of the database while it runs.

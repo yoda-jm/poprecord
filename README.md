@@ -74,7 +74,10 @@ Log in with the group password, pick a name and open the song. The microphone wo
 
 5. Add your singers on the Admin page, then create your first song.
 
-Details, backups, updates and e-mail settings: [docs/self-hosting.md](docs/self-hosting.md).
+The audio, the configuration and the database each have their own folder (`/app/media`,
+`/app/config`, `/app/data`): mount host folders there to keep the audio on a big disk or the
+configuration with your other settings. Details, backups, updates and e-mail settings:
+[docs/self-hosting.md](docs/self-hosting.md).
 
 ## Add a song
 

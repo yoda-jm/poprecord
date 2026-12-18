@@ -151,10 +151,11 @@ export class Api {
   private auth: Auth;
   private media: string;
 
-  constructor(store: Store, auth: Auth, dataDir: string) {
+  /** `mediaDir`: the audio files (<data>/media unless POPRECORD_MEDIA says otherwise) */
+  constructor(store: Store, auth: Auth, dataDir: string, mediaDir = join(dataDir, "media")) {
     this.store = store;
     this.auth = auth;
-    this.media = join(dataDir, "media");
+    this.media = mediaDir;
     const lab = new Lab(dataDir);
     const r = (method: string, path: string, need: Route["need"], h: Handler) =>
       this.routes.push({
