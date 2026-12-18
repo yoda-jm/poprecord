@@ -82,6 +82,9 @@ export function App() {
           PopRecord
         </a>
         <nav>
+          <a href="/tutos" target="_blank" rel="noopener" title="Les tutos vidéo (nouvel onglet)">
+            📺<span className="nav-label"> Tutos</span>
+          </a>
           <a href="#/reglages" aria-current={hash.startsWith("#/reglages") ? "page" : undefined}>
             🎙 Micro
           </a>

@@ -70,6 +70,7 @@ import { drawComp, drawOverview, drawRuler, drawTake, drawWave, setBonus, type S
 import { Modal } from "./Modal";
 import { Menu, type MenuItem, type MenuState } from "./Menu";
 import { LaneFxPanel, MasterPanel } from "./FxPanel";
+import { TutoLink } from "./TutoLink";
 import { loadJson, loadPrefs, savePrefs, saveJson, type Prefs } from "./prefs";
 
 type Loaded = { buffer: AudioBuffer; peaks: Peaks; level: Level | null };
@@ -2740,7 +2741,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             ))}
           </div>
           <p className="muted small">
-            Tu peux chanter une voix déjà prise par quelqu'un : ça fait des doublures.
+            Tu peux chanter une voix déjà prise par quelqu'un : ça fait des doublures.{" "}
+            <TutoLink ep={6} />
           </p>
         </Modal>
       )}
@@ -3113,7 +3115,7 @@ function ValidateModal({
       <p>
         {track.mine ? "Ton comp actuel" : `Le montage actuel de ${track.singer.name}`} est envoyé
         tel quel (brut, sans les effets d'écoute). Les autres le verront (coupé par défaut) et il
-        pourra entrer dans le mix principal.
+        pourra entrer dans le mix principal. <TutoLink ep={9} />
       </p>
       <label>
         Un mot pour le mixeur (facultatif)

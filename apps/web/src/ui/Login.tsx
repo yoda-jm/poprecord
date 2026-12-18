@@ -1,6 +1,7 @@
 import { PasswordInput } from "./PasswordInput";
 import { useEffect, useState } from "react";
 import { api, type Me, type Singer } from "../api";
+import { TutoLink } from "./TutoLink";
 import { AdminLinkAsk, useMagicLink } from "./AdminLink";
 
 export function Login({ onDone }: { onDone: () => void }) {
@@ -41,6 +42,7 @@ export function Login({ onDone }: { onDone: () => void }) {
           Entrer
         </button>
       </form>
+      <TutoLink>Première fois ? Regarde les tutos vidéo</TutoLink>
       {magic && (
         <details className="card form">
           <summary className="muted">Admin ? Entrer avec un lien reçu par e-mail</summary>

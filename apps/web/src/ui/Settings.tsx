@@ -10,6 +10,7 @@ import {
   saveLatency,
   type LatencyProfile,
 } from "../audio/latency";
+import { TutoLink } from "./TutoLink";
 import { loadPrefs, savePrefs, type Prefs } from "./prefs";
 
 /** Microphone, latency measurement and recording preferences (this device). */
@@ -81,7 +82,9 @@ export function Settings() {
         </ul>
       </div>
       <div className="card">
-        <h2>Micro</h2>
+        <h2>
+          Micro <TutoLink ep={3} />
+        </h2>
         {!engine ? (
           <button className="btn accent" onClick={() => void open()}>
             Activer le micro
@@ -139,7 +142,9 @@ export function Settings() {
       </div>
       {engine && (
         <div className="card">
-          <h2>Retard (latence)</h2>
+          <h2>
+            Retard (latence) <TutoLink ep={4} />
+          </h2>
           <p className="muted small">
             Le temps entre la musique dans ton casque et ta voix dans l'ordi. On le retire de chaque
             prise pour qu'elle tombe pile sur la musique. Mesure-le une fois par micro/casque : pose

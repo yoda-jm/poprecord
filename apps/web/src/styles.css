@@ -101,6 +101,43 @@ h2 {
   padding: 0.2rem 0.5rem;
   border-radius: 8px;
 }
+.tuto-link {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--ink);
+  opacity: 0.7;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.tuto-link:hover {
+  opacity: 1;
+}
+.screen > .tuto-link {
+  margin-top: 0.8rem;
+}
+.app-head nav a {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .app-head .nav-label {
+    display: none;
+  }
+  .app-head {
+    gap: 0.4rem;
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+  .app-head nav {
+    gap: 0.3rem;
+  }
+  .app-head nav a {
+    padding: 0.2rem 0.3rem;
+  }
+  .app-head .who {
+    white-space: nowrap;
+  }
+}
 .app-head nav a[aria-current="page"] {
   background: var(--yellow);
 }
