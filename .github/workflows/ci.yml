@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: System tools used by the server (FLAC copies, Logic Pro export)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends flac python3
+      - run: npm ci
+      - name: Prettier
+        run: npx prettier --check .
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  tools:
+    name: Python tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Compile
+        run: python -m py_compile tools/*.py tools/mixer/*.py apps/server/src/logic/build_logicx.py
+      - name: CLI help
+        run: python tools/poprecord.py --help > /dev/null
+      - name: Demo song files
+        run: python -I tools/demo.py "$RUNNER_TEMP/demo" && test -s "$RUNNER_TEMP/demo/spec.json"
+
+  docker:
+    name: Docker image
+    needs: [app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: ${{ github.event_name == 'pull_request' }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test (pull requests)
+        if: github.event_name == 'pull_request'
+        run: |
+          image=$(echo "${{ steps.meta.outputs.tags }}" | head -1)
+          docker run -d --name pr -p 8080:8080 "$image"
+          for _ in $(seq 30); do curl -fs localhost:8080/healthz && break; sleep 1; done
+          docker logs pr | grep -q "first start, secrets generated"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/me)" = 401

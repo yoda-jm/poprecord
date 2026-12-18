@@ -1,0 +1,19 @@
+# Contributing
+
+Thanks for your interest in PopRecord! Issues and pull requests are welcome.
+
+- **Before a large change**, open an issue to discuss it.
+- **Setup**: Node.js 24+, `npm install`, `npm run dev` (see the README).
+- **Checks** (run by the CI on every pull request): `npm run typecheck`, `npm test`,
+  `npm run build`, `npx prettier --check .`.
+- **Style**: Prettier for TypeScript (`npm run format`); code, comments and docs in English. The
+  user interface is in French for now; translations are welcome.
+- **No media and no personal data in the repository**: no audio, no video, no names of real
+  people, no song titles, no domains or IP addresses of real deployments. Songs, takes and mixes
+  live in the server's data folder.
+- **Server**: no runtime dependencies (Node built-ins only). Keep it that way unless there is a
+  strong reason.
+- **Specs**: `specs/` describes the data model, the audio timing and the tools; update it with
+  the code.
+
+By contributing, you agree that your contribution is licensed under the AGPL-3.0-or-later.
