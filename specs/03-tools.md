@@ -12,30 +12,9 @@
   "duration_s": 27.6,
   "pistes": [{ "id": "hi", "name": "Voix haute", "guide_ref": "Piano · voix haute" }],
   "markers": [{ "t": 0, "label": "Couplet" }],
-  "bpm": 120,
-  "beats_per_bar": 4,
-  "beat_s": 0.5,
-  "refs": [
-    {
-      "file": "guide.wav",
-      "name": "Piano · voix haute",
-      "start_s": 0,
-      "gain_db": -6,
-      "muted": false,
-      "kind": "guide"
-    }
-  ],
-  "seeds": [
-    {
-      "singer": "…",
-      "piste": "hi",
-      "file": "take.wav",
-      "start_s": -6.18,
-      "label": "",
-      "keep": [[0.45, 8.3]],
-      "validate": "note"
-    }
-  ],
+  "bpm": 120, "beats_per_bar": 4, "beat_s": 0.5,
+  "refs": [{ "file": "guide.wav", "name": "Piano · voix haute", "start_s": 0, "gain_db": -6, "muted": false, "kind": "guide" }],
+  "seeds": [{ "singer": "…", "piste": "hi", "file": "take.wav", "start_s": -6.18, "label": "", "keep": [[0.45, 8.3]], "validate": "note" }],
   "mixes": [{ "file": "mix.wav", "notes": "v1 …" }]
 }
 ```
