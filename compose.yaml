@@ -1,0 +1,21 @@
+# docker compose up -d   ->  http://localhost:8080
+# Settings come from .env (copy .env.example). On a first start without passwords, the group
+# password, the admin password and the API token are generated and printed once:
+#   docker compose logs poprecord
+# The microphone needs HTTPS (except on localhost): put a reverse proxy with a certificate in
+# front (see the README, "Run it for your group").
+services:
+  poprecord:
+    image: ghcr.io/yoda-jm/poprecord:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${POPRECORD_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - poprecord-data:/app/data
+
+volumes:
+  poprecord-data:

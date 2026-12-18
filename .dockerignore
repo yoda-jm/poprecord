@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+data
+work
+site
+.env
+.env.*
+*.log

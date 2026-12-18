@@ -90,11 +90,10 @@ test("settings from the environment; lab behind its link in key mode", async () 
     assert.deepEqual(cfg.mail, { host: "smtp.example.org", port: 25, from: "app@example.org" });
     assert.equal((await fetch(s.base + "/api/auth")).status, 200);
     assert.equal((await fetch(s.base + "/api/debug/logicx")).status, 403);
-    const key = (
-      await (
-        await fetch(s.base + "/api/debug/logicx/key", { headers: { authorization: "Bearer t" } })
-      ).json()
-    ).key as string;
+    const r = await fetch(s.base + "/api/debug/logicx/key", {
+      headers: { authorization: "Bearer t" },
+    });
+    const { key } = (await r.json()) as { key: string };
     assert.equal((await fetch(`${s.base}/api/debug/logicx?k=${key}`)).status, 200);
     await s.stop();
   } finally {
