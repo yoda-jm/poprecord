@@ -23,6 +23,7 @@ import {
   type Ref,
   type Take,
   type Track,
+  type Version,
 } from "../api";
 import { Engine, type LaneMix } from "../audio/engine";
 import { Peaks } from "../audio/peaks";
@@ -50,7 +51,9 @@ import { alignNear, alignTo } from "../audio/align";
 import { barStarts, countIn } from "../audio/countin";
 import {
   FX_FLAT,
+  FX_PROCESSED,
   FX_VOICE,
+  FX_VOICE_OLD,
   MASTER_DEFAULT,
   noteName,
   type LaneFx,
@@ -71,6 +74,7 @@ import { Modal } from "./Modal";
 import { Menu, type MenuItem, type MenuState } from "./Menu";
 import { LaneFxPanel, MasterPanel } from "./FxPanel";
 import { TutoLink } from "./TutoLink";
+import { LogicChanges, LogicImportModal, logicNames, logicStartFrame } from "./LogicSync";
 import { loadJson, loadPrefs, savePrefs, saveJson, type Prefs } from "./prefs";
 
 import { tr } from "../i18n";
@@ -89,6 +93,7 @@ type ModalState =
   | { kind: "dup"; track: Track; a: number; b: number }
   | { kind: "move"; track: Track; take: Take }
   | { kind: "downloads" }
+  | { kind: "logicImport"; files: File[] }
   | { kind: "confirm"; title: string; text: string; ok: () => Promise<void> | void }
   | null;
 
@@ -276,6 +281,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const outRef = useRef<HTMLSpanElement>(null);
   const cueRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const logicFilesRef = useRef<HTMLInputElement>(null);
   const importFor = useRef<{ track: Track; from?: Take } | null>(null);
   const recState = useRef<{ track: Track; punch: Sel; lat: number } | null>(null);
   /** what the count-in overlay shows: context times of the note, the clicks, the recording point */
@@ -392,13 +398,26 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       };
     if (l.kind === "mix")
       return { gainDb: 0, muted: true, solo: false, pan: 0, fx: { ...FX_FLAT } };
-    return { gainDb: 0, muted: !l.track.mine, solo: false, pan: 0, fx: { ...FX_VOICE } };
+    return { gainDb: 0, muted: !l.track.mine, solo: false, pan: 0, fx: { ...presetOf(l) } };
   };
-  const presetOf = (l: LaneDef): LaneFx => (l.kind === "track" ? FX_VOICE : FX_FLAT);
+  /** A voice's listening effects; only the shared reverb when its validated version was already processed elsewhere. */
+  const presetOf = (l: LaneDef): LaneFx =>
+    l.kind !== "track"
+      ? FX_FLAT
+      : l.track.versions[l.track.versions.length - 1]?.processed
+        ? FX_PROCESSED
+        : FX_VOICE;
+  const isPreset = (fx: Partial<LaneFx>) =>
+    [FX_VOICE, FX_VOICE_OLD, FX_PROCESSED, FX_FLAT].some(
+      (p) => JSON.stringify({ ...p, ...fx }) === JSON.stringify(p),
+    );
   const mixOf = (l: LaneDef): LaneMix => {
     const d = defaultMix(l);
     const s = mixState[l.id] ?? {};
-    return { ...d, ...s, fx: { ...d.fx!, ...(s.fx ?? {}) } };
+    // effects saved untouched (a preset, kept when a fader moved) follow the lane's preset, so a
+    // version marked "already processed" switches for everyone who did not set their own
+    const fx = s.fx && l.kind === "track" && isPreset(s.fx) ? undefined : s.fx;
+    return { ...d, ...s, fx: { ...d.fx!, ...(fx ?? {}) } };
   };
   const setLaneMix = (l: LaneDef, m: Partial<LaneMix>) => {
     const n = { ...mixState, [l.id]: { ...mixOf(l), ...m } };
@@ -864,6 +883,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     const clicks = prefs.countIn ? countIn(meta, punch.a, rate) : [];
     if (clicks.length) pre = Math.max(pre, punch.a - clicks[0]!.frame + Math.round(0.3 * rate));
     const midi = prefs.noteCue ? firstNote(track.piste, punch.a) : null;
+    if (midi !== null) await e.loadNote(midi);
     e.stop();
     e.loop = null;
     recState.current = { track, punch, lat };
@@ -1133,9 +1153,15 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
    * song's start, as the "calée" download, or at the take's own start, as the raw one) and used
    * wherever `from` was used in the comp. Without, it is aligned on the comp and used everywhere.
    */
-  const importTake = async (t: Track, file: File, from?: Take) => {
+  const importTake = async (
+    t: Track,
+    file: File,
+    from?: Take,
+    /** where the file most likely starts (a Logic export starts at Logic's bar 1) */
+    guess?: number,
+  ): Promise<string | null> => {
     const e = engine.current;
-    if (!e) return;
+    if (!e) return null;
     setErr("");
     setWarn("");
     try {
@@ -1162,6 +1188,20 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           startFrame = best.startFrame;
           placed = true;
           note = tr("à la place de la prise {n}", { n: from.n });
+        }
+      }
+      if (!placed && guess !== undefined && t.comp.segments.length) {
+        // near the expected start only: a repetitive part would also fit a beat earlier or later
+        // unless the comp moved since the download: then the whole-song search fits much better
+        const cd = compOf(t)?.data;
+        let al = cd && alignNear(cd, data, guess, rate, 0.1, "level");
+        const wide = cd && alignTo(cd, data, rate, 20, "level");
+        if (al && wide && wide.conf > 1.15 && wide.score > al.score * 1.1) al = wide;
+        if (al && al.score > 0.3) {
+          startFrame = al.startFrame;
+          placed = true;
+          const ms = Math.round(((startFrame - guess) / rate) * 1000);
+          note = Math.abs(ms) < 2 ? tr("déjà calé") : tr("recalé de {ms} ms", { ms });
         }
       }
       if (!placed) {
@@ -1236,19 +1276,19 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         });
         const changed = segs.some((x) => x.take === take.id);
         if (changed) saveComp(nt, { ...t.comp, segments: segs }, 0);
-        setStatus(
+        const msg =
           tr("Prise {n} importée{whose} ({note}). ", { n: take.n, whose, note }) +
-            (changed
-              ? tr(
-                  "Elle remplace la prise {n} partout où celle-ci était utilisée ; la prise {n_} est gardée.",
-                  { n: from.n, n_: from.n },
-                )
-              : tr(
-                  "La prise {n} n'était pas utilisée dans le montage : choisis la nouvelle par passage (clic droit).",
-                  { n: from.n },
-                )),
-        );
-        return;
+          (changed
+            ? tr(
+                "Elle remplace la prise {n} partout où celle-ci était utilisée ; la prise {n_} est gardée.",
+                { n: from.n, n_: from.n },
+              )
+            : tr(
+                "La prise {n} n'était pas utilisée dans le montage : choisis la nouvelle par passage (clic droit).",
+                { n: from.n },
+              ));
+        setStatus(msg);
+        return msg;
       }
       const segs = t.comp.segments;
       const a = segs.length ? Math.min(...segs.map((s) => s.start)) : Math.max(0, startFrame);
@@ -1256,22 +1296,44 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         ? Math.max(...segs.map((s) => s.end))
         : Math.min(frames, startFrame + data.length);
       saveComp(nt, setRange(t.comp, take.id, a, z), 0);
-      setStatus(
-        tr(
-          "Prise {n} importée{whose} : {note}. Elle est maintenant utilisée partout dans le comp.",
-          { n: take.n, whose, note },
-        ),
+      const msg = tr(
+        "Prise {n} importée{whose} : {note}. Elle est maintenant utilisée partout dans le comp.",
+        { n: take.n, whose, note },
       );
+      setStatus(msg);
+      return msg;
     } catch (x) {
       setErr(tr("Import impossible : {message}", { message: (x as Error).message }));
+      return null;
     }
   };
-  const validate = async (t: Track, note: string) => {
+  /** Several voices exported from Logic, each as a new take of the track it was matched to. */
+  const importFromLogic = async (
+    pairs: { file: File; track: Track }[],
+    onRow: (i: number, r: { ok: boolean; text: string }) => void,
+  ) => {
+    for (const [i, { file, track }] of pairs.entries()) {
+      // the comp's takes must be loaded to align on them (else it would align on the guide)
+      const t0 = Date.now();
+      while (
+        Date.now() - t0 < 30_000 &&
+        track.comp.segments.some((s) => !takes.current.has(s.take))
+      )
+        await new Promise((ok) => setTimeout(ok, 250));
+      const t = full?.tracks.find((x) => x.id === track.id) ?? track;
+      const msg = await importTake(t, file, undefined, logicStartFrame(meta, rate));
+      onRow(
+        i,
+        msg ? { ok: true, text: msg } : { ok: false, text: tr("échec (voir le message en haut)") },
+      );
+    }
+  };
+  const validate = async (t: Track, note: string, processed = false) => {
     // the comp as shown (a pending comp save goes with it); the server renders it from the takes
     clearTimeout(patchTimers.current.get(t.id));
     const comp = full?.tracks.find((x) => x.id === t.id)?.comp ?? t.comp;
     setStatus(tr("Validation…"));
-    const { track } = await api.validateComp(t.id, comp, note);
+    const { track } = await api.validateComp(t.id, comp, note, processed);
     updateTrack(t.id, (x) => ({ ...x, versions: track.versions }));
     setStatus(
       tr("Version {n} validée : les autres la voient (en muet par défaut).", {
@@ -1475,6 +1537,24 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     importFor.current = { track: t, from };
     fileRef.current?.click();
   };
+  const setProcessed = async (t: Track, v: Version, processed: boolean) => {
+    try {
+      const { track } = await api.setProcessed(v.id, processed);
+      updateTrack(t.id, (x) => ({ ...x, versions: track.versions }));
+      setStatus(
+        processed
+          ? tr(
+              "v{n} marquée déjà traitée : tout le monde l'écoute sans EQ ni compression, avec la réverbe commune.",
+              {
+                n: v.n,
+              },
+            )
+          : tr("v{n} : effets d'écoute remis.", { n: v.n }),
+      );
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  };
   const revokeLast = (t: Track) => {
     const last = t.versions[t.versions.length - 1];
     if (!last) return;
@@ -1604,6 +1684,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         label: tr("Télécharger la version validée v{n}", { n: last.n }),
         href: `${last.url}?download=1`,
         download: true,
+      });
+    if (last && (t.mine || me.admin))
+      items.push({
+        label: last.processed
+          ? tr("✓ v{n} déjà traitée (réverbe seule)", { n: last.n })
+          : tr("v{n} déjà traitée ailleurs…", { n: last.n }),
+        hint: last.processed
+          ? tr("clic : remettre les effets d'écoute")
+          : tr("EQ, compression faits dans Logic : réverbe seule"),
+        onClick: () => void setProcessed(t, last, !last.processed),
       });
     if (t.mine) {
       items.push(
@@ -2849,6 +2939,18 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       </div>
 
       <input
+        ref={logicFilesRef}
+        type="file"
+        accept="audio/*,.wav,.aif,.aiff,.flac"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          if (files.length) setModal({ kind: "logicImport", files });
+        }}
+      />
+      <input
         ref={fileRef}
         type="file"
         accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.m4a"
@@ -2968,6 +3070,20 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 "La même chose, déjà rangée dans un projet Logic Pro (tempo, marqueurs, une piste par guide et par voix, les notes de chaque voix en MIDI). Dézippe-le et ouvre le fichier .logicx. Les volumes, mutes et effets ne sont pas repris.",
               )}
             </span>
+            <LogicChanges pid={pid} />
+            {me.admin && (
+              <>
+                <h3>{tr("Retour de Logic (admin)")}</h3>
+                <button className="btn" onClick={() => logicFilesRef.current?.click()}>
+                  {tr("⤒ Importer des voix exportées de Logic…")}
+                </button>
+                <span className="muted">
+                  {tr(
+                    "Les fichiers de Fichier > Exporter > Toutes les pistes en tant que fichiers audio (Export All Tracks as Audio Files), sans effets : chacun devient une nouvelle prise de la voix au même nom, calée sur son montage. Les prises d'origine restent ; tu valides ensuite.",
+                  )}
+                </span>
+              </>
+            )}
             <h3>{tr("Guides")}</h3>
             {full.refs.map((r) => (
               <a key={r.id} href={`${r.url}?download=1`} download>
@@ -3055,6 +3171,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             )}
           </p>
         </Modal>
+      )}
+      {modal?.kind === "logicImport" && (
+        <LogicImportModal
+          files={modal.files}
+          tracks={full.tracks}
+          logicName={logicNames(full.tracks, pisteName)}
+          pisteName={(t) => pisteName(t.piste)}
+          onClose={() => setModal(null)}
+          onImport={importFromLogic}
+        />
       )}
       {menu && <Menu m={menu} onClose={closeMenu} />}
       {modal?.kind === "validate" && (
@@ -3287,9 +3413,13 @@ function ValidateModal({
   track: Track;
   name: string;
   onClose: () => void;
-  onOk: (t: Track, note: string) => Promise<void>;
+  onOk: (t: Track, note: string, processed: boolean) => Promise<void>;
 }) {
   const [note, setNote] = useState("");
+  // ticked again when the previous version was already processed elsewhere
+  const [processed, setProcessed] = useState(
+    !!track.versions[track.versions.length - 1]?.processed,
+  );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   return (
@@ -3312,6 +3442,16 @@ function ValidateModal({
           placeholder={tr("ex. la fin est un peu juste")}
         />
       </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={processed}
+          onChange={(e) => setProcessed(e.target.checked)}
+        />
+        {tr(
+          "Déjà traitée ailleurs (EQ, compression, p. ex. dans Logic) : tout le monde l'écoute sans EQ ni compression, avec la réverbe commune",
+        )}
+      </label>
       {err && <div className="error-text">{err}</div>}
       <div className="row">
         <button
@@ -3320,7 +3460,7 @@ function ValidateModal({
           onClick={async () => {
             setBusy(true);
             try {
-              await onOk(track, note);
+              await onOk(track, note, processed);
               onClose();
             } catch (x) {
               setErr((x as Error).message);

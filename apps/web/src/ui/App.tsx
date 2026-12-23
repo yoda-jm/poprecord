@@ -8,6 +8,7 @@ import { Admin } from "./Admin";
 import { SongEditor } from "./SongEditor";
 import { Lab } from "./Lab";
 import { AdminLinkRedeem } from "./AdminLink";
+import { LogicSend } from "./LogicSend";
 import { Tutos } from "./Tutos";
 import { LangSwitch } from "./LangSwitch";
 
@@ -58,6 +59,8 @@ export function App() {
         </main>
       </div>
     );
+  // /logic: send a Logic project back (public, sending only)
+  if (location.pathname.replace(/\/$/, "").toLowerCase() === "/logic") return <LogicSend />;
   // /tutos: the tutorial videos, public like the Logic lab (no login)
   if (location.pathname.replace(/\/$/, "") === "/tutos" || hash.startsWith("#/tutos"))
     return <Tutos />;

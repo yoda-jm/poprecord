@@ -4,7 +4,7 @@
  * Lane strip:  src → high-pass → low shelf → mid peak → high shelf → compressor → make-up → fader → pan → master
  *                                                                                              └→ reverb send
  * Master:      in → low shelf → mid peak → high shelf → glue compressor → limiter → output → speakers
- *              reverb (one convolver, synthetic hall) → return → in
+ *              reverb (one convolver: a short wooden room + a quieter long stone room) → return → in
  * Every path goes through the same number of DynamicsCompressorNodes (each has a fixed look-ahead),
  * so lanes stay sample-aligned whatever the settings; the latency measurement uses the same path.
  */
@@ -54,6 +54,24 @@ export const FX_VOICE: LaneFx = {
   midF: 350,
   high: 2,
   comp: 0.4,
+  /** as much reverb as before the room reverb (send -16 dB into the old normalised hall) */
+  rev: -29,
+};
+/** FX_VOICE before the room reverb: effects saved equal to it still follow the lane's preset */
+export const FX_VOICE_OLD: LaneFx = { ...FX_VOICE, rev: -16 };
+/**
+ * A voice already processed elsewhere (EQ, compression, pitch done in a DAW): no EQ, no compression,
+ * only the shared reverb, at the amount of the Logic mix it was calibrated on (about 12 dB under the
+ * voice), so it sounds as it did there.
+ */
+export const FX_PROCESSED: LaneFx = {
+  on: true,
+  hp: 20,
+  low: 0,
+  mid: 0,
+  midF: 1000,
+  high: 0,
+  comp: 0,
   rev: -16,
 };
 export const MASTER_DEFAULT: MasterFx = {
@@ -242,7 +260,7 @@ export class MasterBus {
     this.delay.connect(this.out);
     this.out.connect(ctx.destination);
     this.out.connect(this.analyser);
-    this.reverb = new ConvolverNode(ctx, { buffer: hallIR(ctx), disableNormalization: false });
+    this.reverb = new ConvolverNode(ctx, { buffer: roomIR(ctx), disableNormalization: true });
     this.ret = new GainNode(ctx);
     this.reverb.connect(this.ret);
     this.route(effects);
@@ -321,29 +339,46 @@ export async function measureLookahead(rate: number): Promise<number> {
   }
 }
 
-/** Synthetic stereo hall: decorrelated noise, frequency-dependent decay (darker tail), short build-up. */
-function hallIR(ctx: BaseAudioContext, rt = 1.6, len = 1.8, pre = 0.025): AudioBuffer {
+/**
+ * The output reverb, modelled on a Logic mix (Space Designer "0.6s Wooden Studio" and "1.8s Stonewall
+ * Room" on two auxes, each voice sent at about -10.5 dB): a short warm room plus a long room 12 dB
+ * quieter. Levels are absolute (no normalisation), calibrated on that mix: with a send at -16 dB and
+ * the return at 0 dB, the reverb sits about 12 dB under the dry voices, and the tail falls 15 dB in
+ * the first 0.1 s, then about 30 dB in the next second.
+ */
+function roomIR(ctx: BaseAudioContext): AudioBuffer {
   const sr = ctx.sampleRate;
-  const n = Math.round(len * sr);
-  const p = Math.round(pre * sr);
-  const b = ctx.createBuffer(2, n + p, sr);
-  for (let c = 0; c < 2; c++) {
-    const d = b.getChannelData(c);
-    let lp = 0;
-    let seed = 1234567 + c * 7654321;
-    for (let i = 0; i < n; i++) {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      const white = seed / 0x3fffffff - 1;
-      const t = i / sr;
-      const a = Math.min(0.92, 0.25 + t * 0.35); // the tail gets darker
-      lp = lp * a + white * (1 - a);
-      d[p + i] = lp * Math.exp((-6.91 * t) / rt) * (1 - Math.exp(-t / 0.012)) * 2.2;
+  const short = { rt: 0.6, len: 1.0, pre: 0.008, b0: 0.5, b1: 0.9, seed: 111, g: db(-21.6) };
+  const long = { rt: 1.8, len: 2.6, pre: 0.02, b0: 0.55, b1: 0.92, seed: 222, g: db(-33.7) };
+  const n = Math.round((long.len + long.pre) * sr);
+  const b = ctx.createBuffer(2, n, sr);
+  for (const r of [short, long]) {
+    const m = Math.round(r.len * sr);
+    const p = Math.round(r.pre * sr);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      let seed = r.seed + c * 7654321;
+      let lp = 0;
+      for (let i = 0; i < m && p + i < n; i++) {
+        seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+        const white = seed / 0x3fffffff - 1;
+        const t = i / sr;
+        const a = Math.min(0.98, r.b0 + (r.b1 - r.b0) * Math.min(1, t / r.rt)); // darker tail
+        lp = lp * a + white * (1 - a);
+        d[p + i] = d[p + i]! + r.g * lp * Math.exp((-6.91 * t) / r.rt) * (1 - Math.exp(-t / 0.006));
+      }
     }
   }
   return b;
 }
 
-/** A soft piano-like note (additive partials), for the starting-note cue. */
+/** The nearest piano sample (public/piano, one every 3 semitones from 36 to 84), or null out of range. */
+export function pianoSample(midi: number): number | null {
+  const root = 36 + 3 * Math.round((midi - 36) / 3);
+  return root < 36 || root > 84 ? null : root;
+}
+
+/** A soft piano-like note (additive partials): the starting-note cue when its sample is missing. */
 export function pianoNote(ctx: BaseAudioContext, midi: number, dur = 1.3): AudioBuffer {
   const sr = ctx.sampleRate;
   const f = 440 * Math.pow(2, (midi - 69) / 12);

@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS mixes(
 CREATE TABLE IF NOT EXISTS magic_links(
   token TEXT PRIMARY KEY, email TEXT NOT NULL, singer_id TEXT, created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL, used_at INTEGER);
+CREATE TABLE IF NOT EXISTS logic_dl(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, singer_id TEXT NOT NULL, versions TEXT NOT NULL,
+  partial INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS i_logic_dl ON logic_dl(project_id, singer_id);
 CREATE INDEX IF NOT EXISTS i_tracks ON tracks(project_id);
 CREATE INDEX IF NOT EXISTS i_takes ON takes(track_id);
 CREATE INDEX IF NOT EXISTS i_versions ON versions(track_id);
@@ -91,6 +95,10 @@ export class Store {
       this.db.exec("ALTER TABLE takes ADD COLUMN added_by TEXT NOT NULL DEFAULT ''");
     if (!has("takes", "parent"))
       this.db.exec("ALTER TABLE takes ADD COLUMN parent TEXT NOT NULL DEFAULT ''");
+    // a version already processed elsewhere (EQ, compression in Logic...): heard without the
+    // listening effects by everyone
+    if (!has("versions", "processed"))
+      this.db.exec("ALTER TABLE versions ADD COLUMN processed INTEGER NOT NULL DEFAULT 0");
   }
   all(sql: string, ...p: (string | number | null)[]): Row[] {
     return this.db.prepare(sql).all(...p) as Row[];

@@ -11,7 +11,8 @@ Thanks for your interest in PopRecord! Issues and pull requests are welcome.
   `apps/web/src/i18n/en.ts`; `npm run i18n:check` lists any text without English (the CI runs it).
 - **No media and no personal data in the repository**: no audio, no video, no names of real
   people, no song titles, no domains or IP addresses of real deployments. Songs, takes and mixes
-  live in the server's data folder.
+  live in the server's data folder. Only exception: the MIT-licensed piano samples of the starting
+  note (`apps/web/public/piano`, made by `tools/piano_notes.py`).
 - **Server**: no runtime dependencies (Node built-ins only). Keep it that way unless there is a
   strong reason.
 - **Specs**: `specs/` describes the data model, the audio timing and the tools; update it with

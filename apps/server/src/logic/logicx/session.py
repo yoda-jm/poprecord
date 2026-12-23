@@ -24,6 +24,14 @@ import struct
 from .projectdata import ProjectData, _u32, REC_HEADER_SIZE, REC_SIZE_OFF
 from . import inspect as _lx
 
+
+def _name(b: bytes) -> str:
+    """A name as Logic stores it: UTF-8 (some older generated files wrote latin-1)."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("latin-1", "replace")
+
 REGION_ORIGIN = 34560          # placement position field = 34560 + tick@960  (§3)
 MARKER_ORIGIN = 38400          # marker/tempo event position = 38400 + tick@960  (§3/§6)
 _AUDIO_PLACE = 0x24            # audio region placement event marker (§3/§8.1)
@@ -134,7 +142,7 @@ def _grua_region(raw):
     return {"trim_in_samples": _u32(pay, 0x06), "length_samples": _u32(pay, 0x16),
             "fade_in": fin, "fade_out": fout,
             "in_curve": ic - 256 if ic > 127 else ic, "out_curve": oc - 256 if oc > 127 else oc,
-            "name": pay[0x4c:0x4c + nlen].decode("latin-1", "replace")}
+            "name": _name(pay[0x4c:0x4c + nlen])}
 
 
 def _lfua_filename(raw):

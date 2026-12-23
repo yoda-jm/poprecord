@@ -142,7 +142,7 @@ def _lfua(pd, file_index):
 def _set_qesm_name(raw: bytes, name: str) -> bytes:
     # [u16 len][name][pad to even]: the donor's "Audio 1" carries a pad byte, so keeping it
     # misaligned every even-length name (lab T07c: "Soliste · prises" -> empty green block)
-    nb = name.encode("latin-1", "replace")[:250]
+    nb = name.encode("utf-8")[:250]  # Logic reads names as UTF-8 (latin-1 bytes crashed Logic on a rename)
     o = REC_HEADER_SIZE + 0x10
     old = _u16(raw, o)
     new = (bytearray(raw[:o]) + struct.pack("<H", len(nb)) + nb + (b"\0" if len(nb) & 1 else b"")

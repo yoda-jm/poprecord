@@ -81,6 +81,8 @@ export interface Version {
   note: string;
   comp: Comp;
   createdAt: number;
+  /** already processed elsewhere (EQ, compression...): heard without the listening effects */
+  processed?: boolean;
   url: string;
 }
 export interface Track {
@@ -247,7 +249,16 @@ export const api = {
     if (q.from) p.set("from", q.from);
     return upload<{ take: Take }>(`/api/tracks/${trackId}/takes?${p}`, wav, onProgress);
   },
+  /** the voices changed since my last Logic download of the song (or since `after`, ms) */
+  logicChanges: (pid: string, after?: number) =>
+    call<{
+      last: { id: string; at: number } | null;
+      since: { id: string; at: number } | null;
+      changed: { trackId: string; name: string; n: number; was: number | null }[];
+    }>("GET", `/api/projects/${pid}/logic/changes${after ? `?after=${after}` : ""}`),
   /** validate the comp as it is: the server renders it from the takes (nothing big to upload) */
+  setProcessed: (versionId: string, processed: boolean) =>
+    call<{ track: Track }>("PATCH", `/api/versions/${versionId}`, { processed }),
   myMix: (pid: string) =>
     call<{
       lanes: Record<string, unknown>;
@@ -258,10 +269,10 @@ export const api = {
     pid: string,
     b: { lanes: Record<string, unknown>; master: Record<string, unknown> },
   ) => call<{ updatedAt: number }>("PUT", `/api/projects/${pid}/mymix`, b),
-  validateComp: (trackId: string, comp: Comp, note: string) =>
+  validateComp: (trackId: string, comp: Comp, note: string, processed = false) =>
     call<{ track: Track }>(
       "POST",
-      `/api/tracks/${trackId}/versions?${new URLSearchParams({ note, render: "1" })}`,
+      `/api/tracks/${trackId}/versions?${new URLSearchParams({ note, render: "1", ...(processed ? { processed: "1" } : {}) })}`,
       {
         comp,
       },

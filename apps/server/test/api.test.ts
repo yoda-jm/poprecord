@@ -298,6 +298,28 @@ print(json.dumps({"regions": [[r["name"], r["position_tick"]] for r in m["audio_
   ]).toString();
   assert.match(lpl, /Ref A\.logicx\/Alternatives\/000\/ProjectData/);
   assert.match(lpl, /Ref A\.logicx\/Media\/Audio Files\/Mix 1\.wav/);
+  // the download is remembered: nothing changed since; a date gives the voices validated after it,
+  // as a small Logic project with only them (no guides, no mix)
+  const ch = (await b.req("GET", `/api/projects/${pid}/logic/changes`)).json;
+  assert.ok(ch.last && ch.since?.id === ch.last.id);
+  assert.deepEqual(ch.changed, []);
+  assert.equal((await b.req("GET", `/api/projects/${pid}/logic?since=last`)).status, 400);
+  const ch2 = (await b.req("GET", `/api/projects/${pid}/logic/changes?after=1`)).json;
+  assert.deepEqual(
+    ch2.changed.map((x: any) => [x.name, x.n, x.was]),
+    [["Voix haute - Alice", 1, null]],
+  );
+  const lq = await b.req("GET", `/api/projects/${pid}/logic?after=1`);
+  assert.equal(lq.status, 200, lq.buf.toString());
+  writeFileSync(join(dir, "lq.zip"), lq.buf);
+  const lql = execFileSync("python3", [
+    "-I",
+    "-c",
+    "import sys,zipfile;print('\\n'.join(zipfile.ZipFile(sys.argv[1]).namelist()))",
+    join(dir, "lq.zip"),
+  ]).toString();
+  assert.match(lql, /Ref A - voix changées\.logicx\/Alternatives\/000\/ProjectData/);
+  assert.doesNotMatch(lql, /Mix 1\.wav|Guide/);
   // single files: ?download=1 names them
   const gd = await fetch(BASE + `/api/media/ref/${ref.json.ref.id}?download=1`, {
     headers: { cookie: b.cookie },
@@ -328,6 +350,16 @@ print(json.dumps({"regions": [[r["name"], r["position_tick"]] for r in m["audio_
   const adm = (await b.req("GET", `/api/projects/${pid}`)).json;
   assert.equal(adm.tracks[0].takes.length, 2);
 
+  // a version already processed elsewhere: marked, then unmarked
+  const vid = v.json.track.versions[0].id;
+  const pv = await a.req("PATCH", `/api/versions/${vid}`, { processed: true });
+  assert.equal(pv.status, 200);
+  assert.equal(pv.json.track.versions[0].processed, true);
+  assert.equal(
+    (await a.req("PATCH", `/api/versions/${vid}`, { processed: false })).json.track.versions[0]
+      .processed,
+    false,
+  );
   // un-validate: Bob no longer sees the track once he is not admin
   assert.equal((await a.req("DELETE", `/api/versions/${v.json.track.versions[0].id}`)).status, 200);
   const c = new Client();

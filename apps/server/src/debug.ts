@@ -110,6 +110,12 @@ export class Lab {
     this.save([...this.index(), x]);
     json(res, 200, { file: x });
   }
+  /** Bytes of all the projects sent back (the public /logic page stops at a quota). */
+  uploadsSize(): number {
+    return this.index()
+      .filter((f) => f.kind === "upload")
+      .reduce((a, f) => a + f.size, 0);
+  }
   patch(res: ServerResponse, id: string, b: Record<string, unknown>): void {
     const list = this.index();
     const x = list.find((f) => f.id === id) ?? fail(404, "Introuvable");

@@ -686,4 +686,61 @@ export const EN: Record<string, string> = {
   "Mot de passe incorrect": "Wrong password",
   "Lien expiré ou déjà utilisé : demandes-en un autre":
     "Link expired or already used: ask for another one",
+  // ---- Logic Pro: a project already worked on, voices back from Logic ----
+  "Projet Logic déjà en cours": "Logic project already in progress",
+  "Ton dernier projet Logic de ce morceau : le {date}.":
+    "Your last Logic project of this song: {date}.",
+  "Voix changées depuis le": "Voices changed since",
+  "Pas encore de projet Logic téléchargé par toi ici. Voix changées depuis le":
+    "You have not downloaded a Logic project of this song here yet. Voices changed since",
+  "(v{was} → v{n})": "(v{was} → v{n})",
+  "(nouvelle, v{n})": "(new, v{n})",
+  "⤓ Seulement ces voix (projet Logic)": "⤓ Only these voices (Logic project)",
+  "Dans ton projet : Fichier > Importer > Projets Logic (File > Import > Logic Projects), choisis ce projet, coche les pistes, puis Ajouter (Add). Tes réglages, effets et Flex Pitch ne bougent pas. Sauvegarde une copie de ton projet avant.":
+    "In your project: File > Import > Logic Projects, pick this project, tick the tracks, then Add. Your settings, effects and Flex Pitch stay as they are. Save a copy of your project first.",
+  "Aucune voix validée n'a changé depuis.": "No validated voice has changed since.",
+  "Importer des voix exportées de Logic": "Import voices exported from Logic",
+  "Chaque fichier devient une nouvelle prise de la voix choisie, calée sur son montage et utilisée partout dans le comp. Les prises d'origine sont gardées. Vérifie à l'oreille, puis valide chaque voix.":
+    "Each file becomes a new take of the chosen voice, aligned on its comp and used throughout the comp. The original takes are kept. Check by ear, then validate each voice.",
+  "— ne pas importer —": "— do not import —",
+  "Deux fichiers vont sur la même voix : choisis-en un.":
+    "Two files go to the same voice: pick one.",
+  Fermer: "Close",
+  "Import en cours…": "Importing…",
+  "Importer {n} voix": "Import {n} voices",
+  "échec (voir le message en haut)": "failed (see the message at the top)",
+  "Retour de Logic (admin)": "Back from Logic (admin)",
+  "⤒ Importer des voix exportées de Logic…": "⤒ Import voices exported from Logic…",
+  "Les fichiers de Fichier > Exporter > Toutes les pistes en tant que fichiers audio (Export All Tracks as Audio Files), sans effets : chacun devient une nouvelle prise de la voix au même nom, calée sur son montage. Les prises d'origine restent ; tu valides ensuite.":
+    "The files of File > Export > All Tracks as Audio Files, without effects: each becomes a new take of the voice of the same name, aligned on its comp. The original takes stay; you validate afterwards.",
+  "Téléchargement Logic introuvable": "Logic download not found",
+  "Aucune voix n'a changé depuis": "No voice has changed since",
+  // ---- /logic: sending a Logic project back ----
+  "Envoyer un projet Logic": "Send a Logic project",
+  "Ferme Logic (le projet doit être enregistré).": "Quit Logic (the project must be saved).",
+  "Dans le Finder, clic droit sur le projet (le fichier .logicx) > Compresser : tu obtiens un .zip.":
+    "In the Finder, right-click the project (the .logicx file) > Compress: you get a .zip.",
+  "Choisis ce .zip ci-dessous, puis Envoyer (2 Go au plus).":
+    "Pick that .zip below, then Send (2 GB at most).",
+  "Ton prénom": "Your first name",
+  "Un mot pour l'admin (facultatif)": "A note for the admin (optional)",
+  "Envoi… {pct} %": "Sending… {pct} %",
+  "Laisse cette page ouverte jusqu'à la fin de l'envoi.":
+    "Keep this page open until the upload is done.",
+  "✓ {name} est bien arrivé. Merci ! Tu peux fermer cette page.":
+    "✓ {name} has arrived. Thanks! You can close this page.",
+  "Taille du fichier inconnue": "Unknown file size",
+  "Fichier trop gros (2 Go au plus)": "File too big (2 GB at most)",
+  "Plus de place pour les projets envoyés : préviens l'admin":
+    "No room left for sent projects: tell the admin",
+  // ---- versions already processed elsewhere ----
+  "v{n} marquée déjà traitée : tout le monde l'écoute sans EQ ni compression, avec la réverbe commune.":
+    "v{n} marked as already processed: everyone hears it without EQ or compression, with the shared reverb.",
+  "v{n} : effets d'écoute remis.": "v{n}: listening effects back on.",
+  "✓ v{n} déjà traitée (réverbe seule)": "✓ v{n} already processed (reverb only)",
+  "v{n} déjà traitée ailleurs…": "v{n} already processed elsewhere…",
+  "clic : remettre les effets d'écoute": "click: listening effects back on",
+  "EQ, compression faits dans Logic : réverbe seule": "EQ, compression done in Logic: reverb only",
+  "Déjà traitée ailleurs (EQ, compression, p. ex. dans Logic) : tout le monde l'écoute sans EQ ni compression, avec la réverbe commune":
+    "Already processed elsewhere (EQ, compression, e.g. in Logic): everyone hears it without EQ or compression, with the shared reverb",
 };

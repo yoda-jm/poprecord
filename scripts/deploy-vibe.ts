@@ -167,10 +167,11 @@ function main(): void {
 
   step("Data store + secrets");
   const data = join(root, "appdata", name);
-  // the lab stays open on this deployment unless POPRECORD_LOGIC_LAB says otherwise
+  // the lab needs its key (admin, or the lab link) unless POPRECORD_LOGIC_LAB says otherwise;
+  // /logic (sending a project back) stays open in that mode
   const config = JSON.stringify(
     {
-      logicLab: "open",
+      logicLab: "key",
       ...configFromEnv({ ...env, POPRECORD_URL: env.POPRECORD_URL || `https://${fqdn}` }),
     },
     null,

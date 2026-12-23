@@ -47,8 +47,9 @@ tracks, the comp as heard (rendered in the browser) and the takes + guides zip.
 
 ## Starting note and count-in
 
-Before a recording the voice's first note at or after the punch point is played on a soft piano
-(`meta.pistes[].notes`, onsets as `[frame, midi]`), in silence, then the song pre-rolls with the
+Before a recording the voice's first note at or after the punch point is played on a grand piano
+(`meta.pistes[].notes`, onsets as `[frame, midi]`; samples in `public/piano`, a synthetic note when
+one cannot be loaded), in silence, then the song pre-rolls with the
 count-in: one bar of clicks at the **local tempo**. With a beat map (`meta.beats`, songs that change
 tempo) the tempo is the beat interval at the punch point, extrapolated before the first beat; with
 `bpm`/`beatFrame` a regular grid. The clicks lead to the first beat at or after the punch point. A

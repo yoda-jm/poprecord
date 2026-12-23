@@ -14,6 +14,7 @@ import {
   Strip,
   measureLookahead,
   pianoNote,
+  pianoSample,
   type LaneFx,
   type MasterFx,
 } from "./fx";
@@ -536,15 +537,31 @@ export class Engine {
   }
 
   /** Plays a short test buffer through the outputs at context time `at` (latency measurement). */
-  playBuffer(b: AudioBuffer, at: number): void {
+  playBuffer(b: AudioBuffer, at: number, rate = 1): void {
     const s = this.ctx.createBufferSource();
     s.buffer = b;
+    s.playbackRate.value = rate;
     s.connect(this.cueStrip.input);
     s.start(at);
   }
-  /** The starting note of a voice, at context time `at`. */
+  private notes = new Map<number, AudioBuffer>();
+  /** Fetch the piano sample of a starting note; never fails, never waits more than `maxMs`. */
+  async loadNote(midi: number, maxMs = 1500): Promise<void> {
+    const root = pianoSample(midi);
+    if (root === null || this.notes.has(root)) return;
+    const load = (async () => {
+      const res = await fetch(`/piano/${root}.flac`);
+      if (!res.ok) return;
+      this.notes.set(root, await this.ctx.decodeAudioData(await res.arrayBuffer()));
+    })().catch(() => {});
+    await Promise.race([load, new Promise((done) => setTimeout(done, maxMs))]);
+  }
+  /** The starting note of a voice, at context time `at` (synthetic when its sample is not loaded). */
   playNote(midi: number, at: number, dur = 1.3): void {
-    this.playBuffer(pianoNote(this.ctx, midi, dur), at);
+    const root = pianoSample(midi);
+    const sample = root === null ? undefined : this.notes.get(root);
+    if (root === null || !sample) this.playBuffer(pianoNote(this.ctx, midi, dur), at);
+    else this.playBuffer(sample, at, Math.pow(2, (midi - root) / 12));
   }
 
   async close(): Promise<void> {

@@ -35,7 +35,8 @@ from __future__ import annotations
 import struct
 
 from .projectdata import _u32
-from .session import (REGION_ORIGIN, is_placement, _AUDIO_PLACE, _MIDI_PLACE,
+from .session import (REGION_ORIGIN, _name, is_placement, _AUDIO_PLACE, _MIDI_PLACE,
+
                       _grua_region, _lfua_filename, _region_records)
 
 LANE_TAKE, LANE_COMP = 1, 6           # karT rowType of a take-folder lane row
@@ -86,7 +87,7 @@ def _seq_name(qesm):
     if qesm is None:
         return ""
     n = qesm.raw[0x24 + 0x10] if len(qesm.raw) > 0x34 else 0
-    return qesm.raw[0x24 + 0x12:0x24 + 0x12 + n].decode("latin-1", "replace")
+    return _name(qesm.raw[0x24 + 0x12:0x24 + 0x12 + n])
 
 
 def _lane_rows(seq):

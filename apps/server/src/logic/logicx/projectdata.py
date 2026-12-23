@@ -685,7 +685,7 @@ class ProjectData:
         no = REC_HEADER_SIZE + ProjectData.GRUA_NAME_OFF
         old_len = struct.unpack_from("<H", raw, no)[0]
         old_field = 2 + old_len + (old_len & 1)          # [u16 len][name][pad→even]
-        nb = name.encode("latin-1", "replace")
+        nb = name.encode("utf-8")  # Logic reads names as UTF-8 (latin-1 bytes crashed Logic on a rename)
         new_field = struct.pack("<H", len(nb)) + nb + (b"\x00" if len(nb) & 1 else b"")
         new = bytearray(raw[:no]) + new_field + raw[no + old_field:]
         struct.pack_into("<I", new, REC_SIZE_OFF, len(new) - REC_HEADER_SIZE)
@@ -2293,7 +2293,7 @@ def _set_region_name(raw, name):
     no = 0x34
     old_len = struct.unpack_from("<H", raw, no)[0]
     old_field = 2 + old_len + (old_len & 1)            # [u16 len][name][pad→even]
-    nb = name.encode("latin-1", "replace")
+    nb = name.encode("utf-8")  # Logic reads names as UTF-8
     new_field = struct.pack("<H", len(nb)) + nb + (b"\x00" if len(nb) & 1 else b"")
     new = bytearray(raw[:no]) + new_field + raw[no + old_field:]
     struct.pack_into("<I", new, REC_SIZE_OFF, len(new) - REC_HEADER_SIZE)

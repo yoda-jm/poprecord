@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   statSync,
+  statfsSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -144,6 +145,9 @@ function flacOf(wav: string): Promise<boolean> {
   }
   return job;
 }
+
+/** Room for the projects sent from /logic (all of them together). */
+const LOGIC_UPLOAD_QUOTA = 8 * 1024 * 1024 * 1024;
 
 export class Api {
   routes: Route[] = [];
@@ -591,7 +595,7 @@ export class Api {
         this.checkVoiceWav(file, Number(p.sample_rate));
       }
       this.store.run(
-        "INSERT INTO versions(id, track_id, n, file, frames, comp, note, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO versions(id, track_id, n, file, frames, comp, note, created_at, processed) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
         id,
         tid!,
         this.store.next("versions", "track_id", tid!),
@@ -600,8 +604,19 @@ export class Api {
         String(t.comp),
         clean(q.get("note"), 300),
         now(),
+        q.get("processed") === "1" ? 1 : 0,
       );
       json(res, 201, { track: this.trackJson(this.track(tid!), true) });
+    });
+    // mark a version as already processed elsewhere (heard without the listening effects), or not
+    r("PATCH", "/api/versions/:id", "singer", async (req, res, ctx, [id]) => {
+      const v =
+        this.store.get("SELECT * FROM versions WHERE id = ?", id!) ?? fail(404, "Version inconnue");
+      this.ownTrack(String(v.track_id), ctx);
+      const b = await readJson<{ processed?: boolean }>(req);
+      if (typeof b.processed === "boolean")
+        this.store.run("UPDATE versions SET processed = ? WHERE id = ?", b.processed ? 1 : 0, id!);
+      json(res, 200, { track: this.trackJson(this.track(String(v.track_id)), true) });
     });
     r("DELETE", "/api/versions/:id", "singer", (_req, res, ctx, [id]) => {
       const v =
@@ -716,8 +731,25 @@ export class Api {
       else await this.exportTrack(res, id!, ctx, langOf(req));
     });
     // ---- the whole song as a Logic Pro project: guides, validated voices, last mix, notes ----
-    r("GET", "/api/projects/:id/logic", "singer", async (_req, res, _ctx, [pid]) => {
-      await this.exportProjectLogic(res, pid!);
+    // `?since=<download id>` or `?after=<ms>`: only the voices changed since (to add to a project
+    // already worked on in Logic with File > Import > Logic Projects). Each download is remembered
+    // per person, so the next one can say what changed.
+    r("GET", "/api/projects/:id/logic", "singer", async (_req, res, ctx, [pid], q) => {
+      await this.exportProjectLogic(res, pid!, ctx, this.logicSince(pid!, ctx, q));
+    });
+    r("GET", "/api/projects/:id/logic/changes", "singer", (_req, res, ctx, [pid], q) => {
+      this.project(pid!);
+      const last = this.lastLogicDl(pid!, ctx);
+      const since = this.logicSince(
+        pid!,
+        ctx,
+        q.has("after") || !last ? q : new URLSearchParams("since=last"),
+      );
+      json(res, 200, {
+        last: last ? { id: String(last.id), at: Number(last.created_at) } : null,
+        since: since ? { id: since.id, at: since.at } : null,
+        changed: since ? this.logicChanges(pid!, since) : [],
+      });
     });
     // ---- a singer's own listening mix (faders, pans, mutes, effects, master), kept for any browser ----
     r("GET", "/api/projects/:id/mymix", "singer", (_req, res, ctx, [pid]) => {
@@ -780,6 +812,28 @@ export class Api {
     r("POST", "/api/debug/logicx/uploads", "none", (req, res, ctx, _p, q) => {
       labOk(ctx, q);
       return lab.add(req, res, "upload", q);
+    });
+    // ---- /logic: a public page to send a Logic project back (address typed by hand, no key) ----
+    // Sending only: nothing is listed or downloaded there; the file lands in the lab's uploads.
+    r("POST", "/api/logic-upload", "none", async (req, res, _ctx, _p, q) => {
+      labOn();
+      const len = Number(req.headers["content-length"]);
+      if (!Number.isFinite(len) || len <= 0) fail(411, "Taille du fichier inconnue");
+      if (len > 2048 * MB) fail(413, "Fichier trop gros (2 Go au plus)");
+      // and never fill the disk the takes live on: keep 3 GB free
+      const fs = statfsSync(dataDir);
+      if (
+        fs.bavail * fs.bsize - len < 3 * 1024 * MB ||
+        lab.uploadsSize() + len > LOGIC_UPLOAD_QUOTA
+      )
+        fail(507, "Plus de place pour les projets envoyés : préviens l'admin");
+      const who = String(q.get("who") ?? "").slice(0, 60);
+      const note = String(q.get("note") ?? "").slice(0, 2000);
+      const p = new URLSearchParams({
+        name: String(q.get("name") ?? ""),
+        note: `Envoyé par ${who || "?"} via /logic${note ? ` : ${note}` : ""}`,
+      });
+      await lab.add(req, res, "upload", p);
     });
     r("GET", "/api/debug/logicx/:id", "none", (req, res, ctx, [id], q) => {
       labOk(ctx, q);
@@ -1162,6 +1216,7 @@ export class Api {
       note: String(v.note),
       comp: JSON.parse(String(v.comp)) as Comp,
       createdAt: Number(v.created_at),
+      processed: !!v.processed,
       url: `/api/media/version/${v.id}`,
     };
   }
@@ -1468,22 +1523,111 @@ export class Api {
       return { ...this.logicBase(p, meta), audio, midi: this.logicNotes(meta) };
     });
   }
-  /** The song for everyone: guides, the latest validated version of each track, the last mix, notes. */
-  private async exportProjectLogic(res: ServerResponse, pid: string): Promise<void> {
+  /** The latest validated version of each voice of the song: {track, version, name}. */
+  private logicVoices(pid: string): { t: Row; v: Row; name: string }[] {
+    const p = this.project(pid);
+    const out: { t: Row; v: Row; name: string }[] = [];
+    for (const t of this.store.all(
+      "SELECT * FROM tracks WHERE project_id = ? AND deleted = 0 ORDER BY created_at",
+      pid,
+    )) {
+      const v = this.store.get(
+        "SELECT * FROM versions WHERE track_id = ? AND revoked = 0 ORDER BY n DESC LIMIT 1",
+        String(t.id),
+      );
+      if (v) out.push({ t, v, name: this.trackName(t).slice(String(p.title).length + 3) });
+    }
+    // look-alike voices (same singer, same part, no label) get "(2)", "(3)": Logic and the way
+    // back (a Logic export's files are named after the tracks) must tell them apart
+    const seen = new Map<string, number>();
+    for (const x of out) {
+      const k = seen.get(x.name) ?? 0;
+      seen.set(x.name, k + 1);
+      if (k) x.name += ` (${k + 1})`;
+    }
+    return out;
+  }
+  private lastLogicDl(pid: string, ctx: Ctx): Row | undefined {
+    return this.store.get(
+      "SELECT * FROM logic_dl WHERE project_id = ? AND singer_id = ? ORDER BY created_at DESC LIMIT 1",
+      pid,
+      ctx.singerId ?? "",
+    );
+  }
+  /** What a partial export compares with: a remembered download (`since`, or `since=last`), or a date (`after`, ms). */
+  private logicSince(
+    pid: string,
+    ctx: Ctx,
+    q: URLSearchParams,
+  ): { id: string; at: number; versions: Record<string, string> | null } | null {
+    const since = q.get("since");
+    if (since) {
+      const d =
+        (since === "last"
+          ? this.lastLogicDl(pid, ctx)
+          : this.store.get("SELECT * FROM logic_dl WHERE id = ? AND project_id = ?", since, pid)) ??
+        fail(404, "Téléchargement Logic introuvable");
+      return {
+        id: String(d.id),
+        at: Number(d.created_at),
+        versions: JSON.parse(String(d.versions)) as Record<string, string>,
+      };
+    }
+    const after = Number(q.get("after"));
+    if (q.has("after") && Number.isFinite(after) && after > 0)
+      return { id: "", at: after, versions: null };
+    return null;
+  }
+  /** The voices whose latest validated version is not the one downloaded then (or newer than the date). */
+  private logicChanges(
+    pid: string,
+    since: { at: number; versions: Record<string, string> | null },
+  ): { trackId: string; name: string; n: number; was: number | null }[] {
+    const out: { trackId: string; name: string; n: number; was: number | null }[] = [];
+    for (const { t, v, name } of this.logicVoices(pid)) {
+      const tid = String(t.id);
+      let was: number | null = null;
+      if (since.versions) {
+        const old = since.versions[tid];
+        if (old === String(v.id)) continue;
+        if (old) {
+          const o = this.store.get("SELECT n FROM versions WHERE id = ?", old);
+          was = o ? Number(o.n) : null;
+        }
+      } else {
+        if (Number(v.created_at) <= since.at) continue;
+        const o = this.store.get(
+          "SELECT n FROM versions WHERE track_id = ? AND revoked = 0 AND created_at <= ? ORDER BY n DESC LIMIT 1",
+          tid,
+          since.at,
+        );
+        was = o ? Number(o.n) : null;
+      }
+      out.push({ trackId: tid, name, n: Number(v.n), was });
+    }
+    return out;
+  }
+  /**
+   * The song for everyone: guides, the latest validated version of each track, the last mix, notes.
+   * With `since`, only the voices changed since then (same track names, same timeline, so Logic's
+   * File > Import > Logic Projects puts them where the others are).
+   */
+  private async exportProjectLogic(
+    res: ServerResponse,
+    pid: string,
+    ctx: Ctx,
+    since: { id: string; at: number; versions: Record<string, string> | null } | null = null,
+  ): Promise<void> {
     const p = this.project(pid);
     const meta = JSON.parse(String(p.meta)) as Meta;
-    await this.sendLogic(res, String(p.title), () => {
-      const audio = this.logicGuides(pid);
-      for (const t of this.store.all(
-        "SELECT * FROM tracks WHERE project_id = ? AND deleted = 0 ORDER BY created_at",
-        pid,
-      )) {
-        const v = this.store.get(
-          "SELECT * FROM versions WHERE track_id = ? AND revoked = 0 ORDER BY n DESC LIMIT 1",
-          String(t.id),
-        );
-        if (!v) continue;
-        const name = this.trackName(t).slice(String(p.title).length + 3);
+    const voices = this.logicVoices(pid);
+    const changed = since ? new Set(this.logicChanges(pid, since).map((c) => c.trackId)) : null;
+    if (changed && !changed.size) fail(400, "Aucune voix n'a changé depuis");
+    const title = changed ? `${p.title} - voix changées` : String(p.title);
+    await this.sendLogic(res, title, () => {
+      const audio = changed ? [] : this.logicGuides(pid);
+      for (const { t, v, name } of voices) {
+        if (changed && !changed.has(String(t.id))) continue;
         audio.push({
           name,
           regions: [
@@ -1495,10 +1639,9 @@ export class Api {
           ],
         });
       }
-      const mix = this.store.get(
-        "SELECT * FROM mixes WHERE project_id = ? ORDER BY n DESC LIMIT 1",
-        pid,
-      );
+      const mix = changed
+        ? undefined
+        : this.store.get("SELECT * FROM mixes WHERE project_id = ? ORDER BY n DESC LIMIT 1", pid);
       if (mix)
         audio.push({
           name: `Mix ${mix.n}`,
@@ -1511,8 +1654,18 @@ export class Api {
           ],
         });
       if (!audio.length) fail(400, "Rien à exporter");
-      return { ...this.logicBase(p, meta), audio, midi: this.logicNotes(meta) };
+      return { ...this.logicBase(p, meta), audio, midi: changed ? [] : this.logicNotes(meta) };
     });
+    // remembered once sent: what this person now has in Logic (a partial export brings them up to date)
+    this.store.run(
+      "INSERT INTO logic_dl(id, project_id, singer_id, versions, partial, created_at) VALUES(?, ?, ?, ?, ?, ?)",
+      newId("l"),
+      pid,
+      ctx.singerId ?? "",
+      JSON.stringify(Object.fromEntries(voices.map(({ t, v }) => [String(t.id), String(v.id)]))),
+      changed ? 1 : 0,
+      now(),
+    );
   }
 
   async handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
