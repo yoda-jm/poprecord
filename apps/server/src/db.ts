@@ -95,6 +95,9 @@ export class Store {
       this.db.exec("ALTER TABLE takes ADD COLUMN added_by TEXT NOT NULL DEFAULT ''");
     if (!has("takes", "parent"))
       this.db.exec("ALTER TABLE takes ADD COLUMN parent TEXT NOT NULL DEFAULT ''");
+    // put away: hidden from the track's takes and left out of the exports, unless the comp uses it
+    if (!has("takes", "archived"))
+      this.db.exec("ALTER TABLE takes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0");
     // a version already processed elsewhere (EQ, compression in Logic...): heard without the
     // listening effects by everyone
     if (!has("versions", "processed"))

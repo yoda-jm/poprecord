@@ -523,6 +523,27 @@ export const EN: Record<string, string> = {
   "Décaler de 5 ms plus tôt (Maj : 1 ms)": "Shift 5 ms earlier (Shift: 1 ms)",
   "Décaler de 5 ms plus tard (Maj : 1 ms)": "Shift 5 ms later (Shift: 1 ms)",
   "Supprimer la prise": "Delete the take",
+  "{n} prises archivées.": "{n} takes archived.",
+  "Prise {n} ressortie des archives.": "Take {n} is back from the archives.",
+  "Prise {n} archivée. Elle reste affichée tant que le montage l'utilise.":
+    "Take {n} archived. It stays in the list as long as the comp uses it.",
+  "Prise {n} archivée.": "Take {n} archived.",
+  "sans les archives": "without the archives",
+  "Projet Logic Pro avec les archives": "Logic Pro project with the archives",
+  "+ {n} prise(s)": "+ {n} take(s)",
+  "Archiver des prises de montage…": "Archive edited takes…",
+  "rien n'est supprimé": "nothing is deleted",
+  "Ressortir la prise {n} des archives": "Bring take {n} back from the archives",
+  "Archiver la prise {n}": "Archive take {n}",
+  Archives: "Archives",
+  "Affichée tant que le montage l'utilise": "In the list as long as the comp uses it",
+  archivée: "archived",
+  "Inclure les archives dans les exports de prises ci-dessous":
+    "Include the archives in the take exports below",
+  "Archiver des prises de montage": "Archive edited takes",
+  "Les prises corrigées ou copiées que ton montage n'utilise pas. Elles passent sous « Archives » : rien n'est supprimé, et ce qu'on entend ne change pas.":
+    'The corrected or copied takes the comp does not use. They go under "Archives": nothing is deleted, and what you hear does not change.',
+  "Archiver ({n})": "Archive ({n})",
   "Clic : prendre cette prise pour {v1} · Glisser : prendre la zone glissée · Clic droit : plus de choix":
     "Click: use this take for {v1} · Drag: use the dragged area · Right click: more choices",
   "Prise {n} déplacée de {v2} s. 🧲 pour la caler précisément.":

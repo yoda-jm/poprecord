@@ -17,6 +17,11 @@ A singer may have several tracks, also on the same voice (doubles). Several sing
 same voice. Validating sends the current comp; editing afterwards marks the track "modified since
 validation" until the next validation.
 
+A take can be **archived** (`takes.archived`): it is folded under "Archives" in its track and left
+out of the track's exports (zip and Logic) unless `?archives=1`. Nothing is deleted. An archived take
+that the comp uses still counts as current: it stays in the list and in the exports. Archiving
+changes neither the comp, nor the versions, nor the track's "modified since validation" state.
+
 ## Access
 
 - One **group password** opens a session (cookie, 120 days); the singer then picks their name in
@@ -47,9 +52,9 @@ PATCH|DELETE /api/refs/:id (admin)
 POST /api/projects/:id/tracks {piste, label, singerId (admin)}
 PATCH /api/tracks/:id {comp, piste, label}    DELETE /api/tracks/:id
 POST /api/tracks/:id/takes?startFrame&latencyMs&source&label  <- WAV mono 24-bit
-PATCH /api/takes/:id {startFrame, label}      DELETE /api/takes/:id
+PATCH /api/takes/:id {startFrame, label, archived}      DELETE /api/takes/:id
 POST /api/tracks/:id/versions?note  <- WAV mono 24-bit (the bounced comp)     DELETE /api/versions/:id
-GET  /api/tracks/:id/export   -> ZIP: takes padded to start at frame 0, latest version, guides, LISEZMOI.txt
+GET  /api/tracks/:id/export?archives   -> ZIP: takes padded to start at frame 0, latest version, guides, LISEZMOI.txt
 GET  /api/projects/:id/stems  -> ZIP for every singer: guides, latest validated version of each track, last mix, all from frame 0
 GET  /api/tracks/:id/export?format=logic, GET /api/projects/:id/logic -> zipped Logic Pro project (specs/05-logic.md)
 POST /api/projects/:id/mixes?notes&versions  <- WAV (admin)    DELETE /api/mixes/:id (admin)

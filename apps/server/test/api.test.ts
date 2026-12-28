@@ -408,6 +408,54 @@ print(json.dumps({"regions": [[r["name"], r["position_tick"]] for r in m["audio_
     400,
   );
 
+  // archived takes: the track is not "modified", what is validated or heard stays, and the exports
+  // leave them out unless asked, or unless the comp uses them
+  const track = async () => (await a.req("GET", `/api/projects/${pid}`)).json.tracks[0];
+  const exported = async (q: string) => {
+    const f = join(dir, "arch.zip");
+    writeFileSync(f, (await a.req("GET", `/api/tracks/${tid}/export${q}`)).buf);
+    return execFileSync("python3", [
+      "-I",
+      "-c",
+      "import sys,zipfile;print('\\n'.join(zipfile.ZipFile(sys.argv[1]).namelist()))",
+      f,
+    ]).toString();
+  };
+  await a.req("PATCH", `/api/tracks/${tid}`, { comp });
+  const before = await track();
+  const id1 = k1.json.take.id;
+  const id2 = k2.json.take.id;
+  assert.equal((await c.req("PATCH", `/api/takes/${id2}`, { archived: true })).status, 403);
+  for (const id of [id1, id2])
+    assert.equal(
+      (await a.req("PATCH", `/api/takes/${id}`, { archived: true })).json.take.archived,
+      true,
+    );
+  const after = await track();
+  assert.deepEqual(
+    { ...after, takes: null },
+    { ...before, takes: null },
+    "comp, versions and dates untouched",
+  );
+  assert.match(await exported(""), /Prise 01[^]*Prise 02/, "both used by the comp: both exported");
+  await a.req("PATCH", `/api/tracks/${tid}`, {
+    comp: { fadeMs: 20, segments: [{ take: id1, start: 0, end: 30000 }] },
+  });
+  const without = await exported("");
+  assert.match(without, /Prise 01/);
+  assert.doesNotMatch(without, /Prise 02/);
+  assert.match(await exported("?archives=1"), /Prise 01[^]*Prise 02/);
+  const logicNames = async (q: string) =>
+    (await exported(`?format=logic${q}`)).split("\n").filter((x) => /Audio Files\/./.test(x))
+      .length;
+  assert.equal(await logicNames("&archives=1"), (await logicNames("")) + 1);
+  // the server still renders an archived take the comp uses
+  const va = await a.req("POST", `/api/tracks/${tid}/versions?render=1`, {});
+  const vabuf = (await a.req("GET", va.json.track.versions.at(-1).url)).buf;
+  assert.ok(Math.abs(s24(vabuf, 10000) - s24(kbuf, 12400)) <= 1);
+  await a.req("PATCH", `/api/takes/${id2}`, { archived: false });
+  assert.match(await exported(""), /Prise 02/);
+
   // my mix kept on the server, per song and singer
   assert.equal((await a.req("GET", `/api/projects/${pid}/mymix`)).json, null);
   const mm = { lanes: { "ref:x": { gainDb: -3, muted: true } }, master: { out: -1 } };

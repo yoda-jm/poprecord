@@ -533,7 +533,10 @@ export class Api {
         this.store.get("SELECT * FROM takes WHERE id = ? AND deleted = 0", id!) ??
         fail(404, "Prise inconnue");
       this.ownTrack(String(k.track_id), ctx);
-      const b = await readJson<{ startFrame?: number; label?: string }>(req);
+      const b = await readJson<{ startFrame?: number; label?: string; archived?: boolean }>(req);
+      // archiving only tidies the list: what is heard does not change, so the track is not "modified"
+      if (typeof b.archived === "boolean")
+        this.store.run("UPDATE takes SET archived = ? WHERE id = ?", b.archived ? 1 : 0, id!);
       if (b.startFrame !== undefined)
         this.store.run(
           "UPDATE takes SET start_frame = ? WHERE id = ?",
@@ -542,7 +545,8 @@ export class Api {
         );
       if (b.label !== undefined)
         this.store.run("UPDATE takes SET label = ? WHERE id = ?", clean(b.label, 60), id!);
-      this.store.run("UPDATE tracks SET updated_at = ? WHERE id = ?", now(), String(k.track_id));
+      if (b.startFrame !== undefined || b.label !== undefined)
+        this.store.run("UPDATE tracks SET updated_at = ? WHERE id = ?", now(), String(k.track_id));
       json(res, 200, {
         take: this.takeJson(this.store.get("SELECT * FROM takes WHERE id = ?", id!)!),
       });
@@ -727,8 +731,10 @@ export class Api {
 
     // ---- export of a track's takes for a DAW (Logic...) ----
     r("GET", "/api/tracks/:id/export", "singer", async (req, res, ctx, [id], q) => {
-      if (q.get("format") === "logic") await this.exportTrackLogic(res, id!, ctx);
-      else await this.exportTrack(res, id!, ctx, langOf(req));
+      // archived takes stay out (`?archives=1` brings them in), except those the comp uses
+      const archives = q.get("archives") === "1";
+      if (q.get("format") === "logic") await this.exportTrackLogic(res, id!, ctx, archives);
+      else await this.exportTrack(res, id!, ctx, archives, langOf(req));
     });
     // ---- the whole song as a Logic Pro project: guides, validated voices, last mix, notes ----
     // `?since=<download id>` or `?after=<ms>`: only the voices changed since (to add to a project
@@ -1205,6 +1211,7 @@ export class Api {
           ? "mixeur"
           : (this.singer(String(k.added_by))?.name ?? "?"),
       parent: String(k.parent ?? "") || null,
+      archived: !!k.archived,
       url: `/api/media/take/${k.id}`,
     };
   }
@@ -1282,10 +1289,21 @@ export class Api {
   }
 
   // ---------- export ----------
+  /** The takes an export carries, and how many archived ones stay out of it. */
+  private exportTakes(t: Row, archives: boolean): { takes: Row[]; left: number } {
+    const all = this.store.all(
+      "SELECT * FROM takes WHERE track_id = ? AND deleted = 0 ORDER BY n",
+      String(t.id),
+    );
+    const used = new Set((JSON.parse(String(t.comp)) as Comp).segments.map((s) => s.take));
+    const takes = all.filter((k) => archives || !k.archived || used.has(String(k.id)));
+    return { takes, left: all.length - takes.length };
+  }
   private async exportTrack(
     res: ServerResponse,
     id: string,
     ctx: Ctx,
+    archives: boolean,
     lang: "fr" | "en" = "fr",
   ): Promise<void> {
     const en = lang === "en";
@@ -1298,10 +1316,7 @@ export class Api {
     const rate = Number(p.sample_rate);
     const entries: ZipEntry[] = [];
     const padded = (name: string, file: string, start: number) => this.padded(name, file, start);
-    const takes = this.store.all(
-      "SELECT * FROM takes WHERE track_id = ? AND deleted = 0 ORDER BY n",
-      id,
-    );
+    const { takes, left } = this.exportTakes(t, archives);
     for (const k of takes) {
       const label = String(k.label) ? ` - ${fileName(String(k.label))}` : "";
       const e = padded(
@@ -1361,6 +1376,7 @@ export class Api {
             "     takes and fixes it if the file does not start at the start.",
             "",
             skipped.length ? `Guides not included (not WAV): ${skipped.join(", ")}` : "",
+            left ? `Archived takes not included: ${left}` : "",
           ]
         : [
             `${p.title} — ${piste} — ${singer}`,
@@ -1383,6 +1399,7 @@ export class Api {
             "     autres prises et le corrige si le fichier ne commence pas au début.",
             "",
             skipped.length ? `Guides non inclus (format non WAV) : ${skipped.join(", ")}` : "",
+            left ? `Prises archivées non incluses : ${left}` : "",
           ]
       ).join("\r\n"),
       "utf8",
@@ -1456,7 +1473,12 @@ export class Api {
     }
   }
   /** A singer's track for correcting in Logic: guides, current comp, validated version, every take, notes. */
-  private async exportTrackLogic(res: ServerResponse, id: string, ctx: Ctx): Promise<void> {
+  private async exportTrackLogic(
+    res: ServerResponse,
+    id: string,
+    ctx: Ctx,
+    archives: boolean,
+  ): Promise<void> {
     const t = this.ownTrack(id, ctx, true);
     const p = this.project(String(t.project_id));
     const pid = String(p.id);
@@ -1464,10 +1486,7 @@ export class Api {
     const piste = meta.pistes.find((x) => x.id === t.piste)?.name ?? String(t.piste);
     const singer = this.singer(String(t.singer_id))?.name ?? "?";
     const who = `${piste}${t.label ? ` (${t.label})` : ""} - ${singer}`;
-    const takes = this.store.all(
-      "SELECT * FROM takes WHERE track_id = ? AND deleted = 0 ORDER BY n",
-      id,
-    );
+    const { takes } = this.exportTakes(t, archives);
     if (!takes.length) fail(400, "Pas encore de prise sur cette piste");
     const v = this.store.get(
       "SELECT * FROM versions WHERE track_id = ? AND revoked = 0 ORDER BY n DESC LIMIT 1",

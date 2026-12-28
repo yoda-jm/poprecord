@@ -6,7 +6,8 @@ opens the song in Logic with everything in place instead of dragging WAVs onto a
 ```
 GET /api/tracks/:id/export?format=logic   owner or admin: the guides, the current comp ("Montage"),
                                           the latest validated version, every take at its place,
-                                          the notes of every voice (MIDI)
+                                          the notes of every voice (MIDI); archived takes only
+                                          with &archives=1, or when the comp uses them
 GET /api/projects/:id/logic               any singer: the guides, the latest validated version of
                                           each track, the last mix, the notes of every voice
 ```

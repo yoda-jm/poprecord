@@ -619,10 +619,37 @@ select {
 }
 .lane.take .lane-title {
   font-weight: 600;
+  flex-wrap: wrap; /* the badges under a long label, not beside it */
+  white-space: normal;
   font-size: 0.78rem;
+}
+.lane.take .take-name {
+  flex: 1 1 calc(100% - 1.2rem);
+  min-width: 0;
+}
+.lane.take .lane-title .badge {
+  margin-left: 0;
 }
 .lane.take.used .lane-title {
   font-weight: 800;
+}
+.lane.take.archives {
+  background: #f1f1f4;
+}
+.lane.take.archives button {
+  flex: 1;
+  padding: 0.3rem 1.2rem;
+  text-align: left;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.lane.take.put-away {
+  opacity: 0.7;
 }
 .dot {
   width: 0.7rem;

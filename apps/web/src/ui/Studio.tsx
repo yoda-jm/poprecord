@@ -92,6 +92,7 @@ type ModalState =
   | { kind: "validate"; track: Track }
   | { kind: "dup"; track: Track; a: number; b: number }
   | { kind: "move"; track: Track; take: Take }
+  | { kind: "tidy"; track: Track }
   | { kind: "downloads" }
   | { kind: "logicImport"; files: File[] }
   | { kind: "confirm"; title: string; text: string; ok: () => Promise<void> | void }
@@ -139,6 +140,13 @@ function waveColor(hex: string): string {
     [r, g, b] = [r * 0.72, g * 0.72, b * 0.72].map(Math.round) as [number, number, number];
   return `rgb(${r},${g},${b})`;
 }
+
+const isUsed = (t: Track, k: Take) => t.comp.segments.some((s) => s.take === k.id);
+/** An archived take stays in the list as long as the comp uses it: what is heard is always in sight. */
+const isPutAway = (t: Track, k: Take) => k.archived && !isUsed(t, k);
+/** made from other takes (a correction, a Logic bounce, a copied passage), not sung as such */
+const isDerived = (k: Take) =>
+  !!k.parent || k.source === "copy" || /^(logic|corrig|copie|copy)/i.test(k.label);
 
 export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const [full, setFull] = useState<ProjectFull | null>(null);
@@ -255,6 +263,10 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const [loop, setLoop] = useState(false);
   const [armed, setArmed] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  /** tracks whose archived takes are unfolded */
+  const [archOpen, setArchOpen] = useState<Record<string, boolean>>({});
+  /** the exports of the downloads window carry the archived takes too */
+  const [withArchives, setWithArchives] = useState(false);
   /** people whose tracks are folded into one line (per song, remembered on this device) */
   const foldKey = `poprecord.fold.${projectId}`;
   const [folded, setFoldedState] = useState<Record<string, boolean>>(() => loadJson(foldKey, {}));
@@ -481,6 +493,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       if (t.takes) {
         for (const k of t.takes) {
           if (takes.current.has(k.id) || loadingTakes.current.has(k.id)) continue;
+          if (isPutAway(t, k) && !archOpen[t.id]) continue; // loaded when the archives are opened
           loadingTakes.current.add(k.id);
           loadAudio(e.ctx, k.url).then(
             (b) => {
@@ -508,7 +521,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [full, mix, tick, mixState, lanes]);
+  }, [full, mix, tick, mixState, lanes, archOpen]);
 
   // ---------- comps + engine lanes ----------
   const compOf = (t: Track): CompA | null => {
@@ -1135,6 +1148,34 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       setErr((x as Error).message);
     }
   };
+  /** Puts takes away or brings them back: only the list changes, not the comp nor the versions. */
+  const archiveTakes = async (t: Track, ks: Take[], archived: boolean) => {
+    const done = new Set<string>();
+    try {
+      for (const k of ks) {
+        await api.patchTake(k.id, { archived });
+        done.add(k.id);
+      }
+      const one = ks[0]!;
+      setStatus(
+        ks.length > 1
+          ? tr("{n} prises archivées.", { n: ks.length })
+          : !archived
+            ? tr("Prise {n} ressortie des archives.", { n: one.n })
+            : isUsed(t, one)
+              ? tr("Prise {n} archivée. Elle reste affichée tant que le montage l'utilise.", {
+                  n: one.n,
+                })
+              : tr("Prise {n} archivée.", { n: one.n }),
+      );
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+    updateTrack(t.id, (x) => ({
+      ...x,
+      takes: x.takes?.map((y) => (done.has(y.id) ? { ...y, archived } : y)) ?? null,
+    }));
+  };
   const removeTake = (t: Track, k: Take) =>
     setModal({
       kind: "confirm",
@@ -1618,6 +1659,44 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       { label: tr("Solo"), checked: m.solo, onClick: () => setLaneMix(l, { solo: !m.solo }) },
     ];
   };
+  const shownTakes = (t: Track) => (t.takes ?? []).filter((k) => !isPutAway(t, k));
+  const putAway = (t: Track) => (t.takes ?? []).filter((k) => isPutAway(t, k));
+  /** how many takes the downloads window's exports carry */
+  const exported = (t: Track) => (withArchives ? (t.takes ?? []) : shownTakes(t)).length;
+  /** the Logic project (and, when takes are archived, the same with them) */
+  const logicItems = (t: Track): MenuItem[] => {
+    const n = putAway(t).length;
+    const href = `/api/tracks/${t.id}/export?format=logic`;
+    return [
+      {
+        label: tr("Projet Logic Pro"),
+        hint: n ? tr("sans les archives") : tr("guides, montage, prises, notes"),
+        href,
+        download: true,
+        disabled: !shownTakes(t).length,
+      },
+      ...(n
+        ? [
+            {
+              label: tr("Projet Logic Pro avec les archives"),
+              hint: tr("+ {n} prise(s)", { n }),
+              href: `${href}&archives=1`,
+              download: true,
+            },
+          ]
+        : []),
+    ];
+  };
+  const tidyItems = (t: Track): MenuItem[] =>
+    shownTakes(t).some((k) => isDerived(k) && !isUsed(t, k))
+      ? [
+          {
+            label: tr("Archiver des prises de montage…"),
+            hint: tr("rien n'est supprimé"),
+            onClick: () => setModal({ kind: "tidy", track: t }),
+          },
+        ]
+      : [];
   /** a track: per-section take choice, downloads, the track's own actions */
   const trackItems = (l: LaneDef & { kind: "track" }, f: number | null): MenuItem[] => {
     const t = l.track;
@@ -1639,7 +1718,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         { sep: true },
         { title: tr("{v1} : quelle prise ?", { v1: secOf(f) || "Ce passage" }) },
       );
-      for (const k of [...t.takes].sort((x, y) => y.n - x.n)) {
+      for (const k of shownTakes(t).sort((x, y) => y.n - x.n)) {
         if (k.startFrame >= s.b || k.startFrame + k.frames <= s.a) continue;
         const whole = k.startFrame <= s.a && k.startFrame + k.frames >= s.b;
         items.push({
@@ -1703,13 +1782,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           disabled: !t.comp.segments.length,
           onClick: () => downloadComp(t),
         },
-        {
-          label: tr("Projet Logic Pro"),
-          hint: tr("guides, montage, prises, notes"),
-          href: `/api/tracks/${t.id}/export?format=logic`,
-          download: true,
-          disabled: !t.takes?.length,
-        },
+        ...logicItems(t),
         {
           label: tr("Exporter prises + guides"),
           hint: tr("zip de WAV"),
@@ -1721,6 +1794,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           label: open[t.id] ? tr("Cacher les prises") : tr("Afficher les prises"),
           onClick: () => setOpen({ ...open, [t.id]: !open[t.id] }),
         },
+        ...tidyItems(t),
         {
           label: tr("Importer une prise…"),
           hint: tr("fichier audio"),
@@ -1747,13 +1821,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           disabled: !t.comp.segments.length,
           onClick: () => downloadComp(t),
         },
-        {
-          label: tr("Projet Logic Pro"),
-          hint: tr("guides, montage, prises, notes"),
-          href: `/api/tracks/${t.id}/export?format=logic`,
-          download: true,
-          disabled: !t.takes.length,
-        },
+        ...logicItems(t),
         {
           label: tr("Exporter ses prises + guides"),
           hint: tr("zip de WAV"),
@@ -1767,10 +1835,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         items.push({
           label: open[t.id]
             ? tr("Cacher les prises")
-            : tr("Afficher ses {length} prise(s)", { length: t.takes.length }),
+            : tr("Afficher ses {length} prise(s)", { length: shownTakes(t).length }),
           onClick: () => setOpen({ ...open, [t.id]: !open[t.id] }),
         });
       items.push(
+        ...tidyItems(t),
         {
           label: tr("Importer une prise pour {name}…", { name: t.singer.name }),
           hint: tr("nouvelle prise, les siennes restent"),
@@ -1852,6 +1921,14 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         label: tr("Réimporter la prise {n} corrigée…", { n: k.n }),
         hint: tr("p. ex. après Flex Pitch ; nouvelle prise"),
         onClick: () => pickImport(t, k),
+      });
+    if (l.editable)
+      items.push({
+        label: k.archived
+          ? tr("Ressortir la prise {n} des archives", { n: k.n })
+          : tr("Archiver la prise {n}", { n: k.n }),
+        hint: k.archived ? undefined : tr("rien n'est supprimé"),
+        onClick: () => void archiveTakes(t, [k], !k.archived),
       });
     if (l.editable)
       items.push({
@@ -2559,7 +2636,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                           title={tr("Prises")}
                           onClick={() => setOpen({ ...open, [t.id]: !expanded })}
                         >
-                          {t.takes?.length ?? 0}▾
+                          {shownTakes(t).length}▾
                         </button>
                       )}
                     </div>
@@ -2568,11 +2645,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                         <button
                           className={`tog takes ${expanded ? "on" : ""}`}
                           title={tr("{v1} prise(s) : afficher / cacher", {
-                            v1: t.takes?.length ?? 0,
+                            v1: shownTakes(t).length,
                           })}
                           onClick={() => setOpen({ ...open, [t.id]: !expanded })}
                         >
-                          {t.takes?.length ?? 0} {expanded ? "▴" : "▾"}
+                          {shownTakes(t).length} {expanded ? "▴" : "▾"}
                         </button>
                         <button
                           className="btn small accent"
@@ -2707,180 +2784,215 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 {fxRow(l, a.trim)}
                 {l.live &&
                   expanded &&
-                  (t.takes ?? [])
-                    .slice()
-                    .reverse()
-                    .map((k) => {
-                      const ta = takes.current.get(k.id) ?? null;
-                      const laneKey = `take:${k.id}`;
-                      const used = t.comp.segments.some((s) => s.take === k.id);
-                      const vd = ta ? verdict(ta.level) : null;
+                  // the takes, newest first, then the archives folded into one line (null)
+                  [
+                    ...shownTakes(t).reverse(),
+                    ...(putAway(t).length ? [null] : []),
+                    ...(archOpen[t.id] ? putAway(t).reverse() : []),
+                  ].map((k) => {
+                    if (!k)
                       return (
-                        <div key={k.id} className={`lane take ${used ? "used" : ""}`}>
-                          <div className="lane-head" onContextMenu={headMenu(l, k)}>
-                            <div className="lane-title">
-                              <span className="dot" style={{ background: takeColor(k.n) }} />
-                              {tr("Prise")} {k.n}
-                              {k.label ? ` · ${k.label}` : ""}
-                              {k.source === "import" && (
-                                <span className="badge">{tr("import")}</span>
-                              )}
-                              {k.addedBy && (
-                                <span
-                                  className="badge"
-                                  title={tr("Ajoutée par {addedBy}", { addedBy: k.addedBy })}
-                                >
-                                  {tr("par")} {k.addedBy}
-                                </span>
-                              )}
-                              {k.source === "copy" && <span className="badge">{tr("copie")}</span>}
-                              {vd && vd.kind !== "ok" && (
-                                <span
-                                  className={`badge ${vd.kind === "clip" ? "clip" : "warn"}`}
-                                  title={vd.text}
-                                >
-                                  ⚠ {vd.kind === "clip" ? "sature" : "faible"}
-                                </span>
-                              )}
-                            </div>
-                            {l.editable && (
-                              <div className="lane-ctl">
-                                <button
-                                  className={`tog ${moving === k.id ? "on" : ""}`}
-                                  title={
-                                    moving === k.id
-                                      ? tr("Glisser la prise la déplace (clic pour arrêter)")
-                                      : tr(
-                                          "Déplacer la prise à la souris : glisse-la, puis 🧲 pour la caler",
-                                        )
-                                  }
-                                  onClick={() => setMoving(moving === k.id ? null : k.id)}
-                                >
-                                  ✥
-                                </button>
-                                <button
-                                  className="tog"
-                                  title={tr(
-                                    "Caler automatiquement (affine autour de sa place actuelle)",
-                                  )}
-                                  onClick={() => void autoAlign(t, k)}
-                                >
-                                  🧲
-                                </button>
-                                <button
-                                  className="tog"
-                                  title={tr("Décaler de 5 ms plus tôt (Maj : 1 ms)")}
-                                  onClick={(e) => void nudge(t, k, e.shiftKey ? -1 : -5)}
-                                >
-                                  ◀
-                                </button>
-                                <button
-                                  className="tog"
-                                  title={tr("Décaler de 5 ms plus tard (Maj : 1 ms)")}
-                                  onClick={(e) => void nudge(t, k, e.shiftKey ? 1 : 5)}
-                                >
-                                  ▶
-                                </button>
-                                <button
-                                  className="tog"
-                                  title={tr("Supprimer la prise")}
-                                  onClick={() => removeTake(t, k)}
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          <TimeCanvas
-                            view={view}
-                            height={TAKE_H}
-                            deps={[
-                              ta?.peaks,
-                              k.startFrame,
-                              t.comp,
-                              drag?.lane === laneKey ? drag : null,
-                              moving === k.id ? moveD : 0,
-                              frames,
-                            ]}
-                            draw={(g, w, h) =>
-                              drawTake(
-                                g,
-                                w,
-                                h,
-                                view,
-                                frames,
-                                drag?.lane === laneKey
-                                  ? { a: Math.min(drag.a, drag.b), b: Math.max(drag.a, drag.b) }
-                                  : null,
-                                t.comp,
-                                {
-                                  id: k.id,
-                                  n: k.n,
-                                  startFrame: k.startFrame + (moving === k.id ? moveD : 0),
-                                },
-                                ta?.peaks ?? null,
-                              )
-                            }
-                            title={
-                              l.editable
-                                ? tr(
-                                    "Clic : prendre cette prise pour {v1} · Glisser : prendre la zone glissée · Clic droit : plus de choix",
-                                    { v1: markersSorted.length ? "la section" : "ce passage" },
-                                  )
-                                : undefined
-                            }
-                            onClick={
-                              l.editable && ta
-                                ? (f) =>
-                                    saveComp(
-                                      t,
-                                      pickAt(
-                                        t.comp,
-                                        { ...ta, startFrame: k.startFrame },
-                                        f,
-                                        frames,
-                                        markersSorted.length ? sectionAt(f) : undefined,
-                                      ),
-                                      0,
-                                    )
-                                : (f) => seek(f)
-                            }
-                            onMenu={(f, e) => laneMenu(l, e, f, k)}
-                            onDrag={
-                              l.editable && ta && moving === k.id
-                                ? (a0, b0, done) => {
-                                    const d = Math.round(b0 - a0);
-                                    if (!done) return setMoveD(d);
-                                    setMoveD(0);
-                                    if (Math.abs(d) > rate * 0.001) {
-                                      void moveTake(t, k, k.startFrame + d);
-                                      setStatus(
-                                        tr(
-                                          "Prise {n} déplacée de {v2} s. 🧲 pour la caler précisément.",
-                                          { n: k.n, v2: (d / rate).toFixed(2) },
-                                        ),
-                                      );
-                                    }
-                                  }
-                                : l.editable && ta
-                                  ? (a0, b0, done) => {
-                                      const lo = Math.max(0, k.startFrame, Math.min(a0, b0));
-                                      const hi = Math.min(
-                                        frames,
-                                        k.startFrame + ta.data.length,
-                                        Math.max(a0, b0),
-                                      );
-                                      if (!done) return setDrag({ lane: laneKey, a: lo, b: hi });
-                                      setDrag(null);
-                                      if (hi - lo > rate * 0.02)
-                                        saveComp(t, setRange(t.comp, k.id, lo, hi), 0);
-                                    }
-                                  : undefined
-                            }
-                          />
+                        <div key="archives" className="lane take archives">
+                          <button
+                            aria-expanded={!!archOpen[t.id]}
+                            onClick={() => setArchOpen({ ...archOpen, [t.id]: !archOpen[t.id] })}
+                          >
+                            {archOpen[t.id] ? "▾" : "▸"} 🗄 {tr("Archives")} ({putAway(t).length})
+                          </button>
                         </div>
                       );
-                    })}
+                    const ta = takes.current.get(k.id) ?? null;
+                    const laneKey = `take:${k.id}`;
+                    const used = t.comp.segments.some((s) => s.take === k.id);
+                    const vd = ta ? verdict(ta.level) : null;
+                    return (
+                      <div
+                        key={k.id}
+                        className={`lane take ${used ? "used" : ""} ${k.archived && !used ? "put-away" : ""}`}
+                      >
+                        <div className="lane-head" onContextMenu={headMenu(l, k)}>
+                          <div className="lane-title">
+                            <span className="dot" style={{ background: takeColor(k.n) }} />
+                            <span className="take-name">
+                              {tr("Prise")} {k.n}
+                              {k.label ? ` · ${k.label}` : ""}
+                            </span>
+                            {k.source === "import" && <span className="badge">{tr("import")}</span>}
+                            {k.addedBy && (
+                              <span
+                                className="badge"
+                                title={tr("Ajoutée par {addedBy}", { addedBy: k.addedBy })}
+                              >
+                                {tr("par")} {k.addedBy}
+                              </span>
+                            )}
+                            {k.source === "copy" && <span className="badge">{tr("copie")}</span>}
+                            {k.archived && used && (
+                              <span
+                                className="badge"
+                                title={tr("Affichée tant que le montage l'utilise")}
+                              >
+                                {tr("archivée")}
+                              </span>
+                            )}
+                            {vd && vd.kind !== "ok" && (
+                              <span
+                                className={`badge ${vd.kind === "clip" ? "clip" : "warn"}`}
+                                title={vd.text}
+                              >
+                                ⚠ {vd.kind === "clip" ? "sature" : "faible"}
+                              </span>
+                            )}
+                          </div>
+                          {l.editable && (
+                            <div className="lane-ctl">
+                              <button
+                                className={`tog ${moving === k.id ? "on" : ""}`}
+                                title={
+                                  moving === k.id
+                                    ? tr("Glisser la prise la déplace (clic pour arrêter)")
+                                    : tr(
+                                        "Déplacer la prise à la souris : glisse-la, puis 🧲 pour la caler",
+                                      )
+                                }
+                                onClick={() => setMoving(moving === k.id ? null : k.id)}
+                              >
+                                ✥
+                              </button>
+                              <button
+                                className="tog"
+                                title={tr(
+                                  "Caler automatiquement (affine autour de sa place actuelle)",
+                                )}
+                                onClick={() => void autoAlign(t, k)}
+                              >
+                                🧲
+                              </button>
+                              <button
+                                className="tog"
+                                title={tr("Décaler de 5 ms plus tôt (Maj : 1 ms)")}
+                                onClick={(e) => void nudge(t, k, e.shiftKey ? -1 : -5)}
+                              >
+                                ◀
+                              </button>
+                              <button
+                                className="tog"
+                                title={tr("Décaler de 5 ms plus tard (Maj : 1 ms)")}
+                                onClick={(e) => void nudge(t, k, e.shiftKey ? 1 : 5)}
+                              >
+                                ▶
+                              </button>
+                              <button
+                                className="tog"
+                                title={
+                                  k.archived
+                                    ? tr("Ressortir la prise {n} des archives", { n: k.n })
+                                    : tr("Archiver la prise {n}", { n: k.n })
+                                }
+                                onClick={() => void archiveTakes(t, [k], !k.archived)}
+                              >
+                                {k.archived ? "↩" : "🗄"}
+                              </button>
+                              <button
+                                className="tog"
+                                title={tr("Supprimer la prise")}
+                                onClick={() => removeTake(t, k)}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <TimeCanvas
+                          view={view}
+                          height={TAKE_H}
+                          deps={[
+                            ta?.peaks,
+                            k.startFrame,
+                            t.comp,
+                            drag?.lane === laneKey ? drag : null,
+                            moving === k.id ? moveD : 0,
+                            frames,
+                          ]}
+                          draw={(g, w, h) =>
+                            drawTake(
+                              g,
+                              w,
+                              h,
+                              view,
+                              frames,
+                              drag?.lane === laneKey
+                                ? { a: Math.min(drag.a, drag.b), b: Math.max(drag.a, drag.b) }
+                                : null,
+                              t.comp,
+                              {
+                                id: k.id,
+                                n: k.n,
+                                startFrame: k.startFrame + (moving === k.id ? moveD : 0),
+                              },
+                              ta?.peaks ?? null,
+                            )
+                          }
+                          title={
+                            l.editable
+                              ? tr(
+                                  "Clic : prendre cette prise pour {v1} · Glisser : prendre la zone glissée · Clic droit : plus de choix",
+                                  { v1: markersSorted.length ? "la section" : "ce passage" },
+                                )
+                              : undefined
+                          }
+                          onClick={
+                            l.editable && ta
+                              ? (f) =>
+                                  saveComp(
+                                    t,
+                                    pickAt(
+                                      t.comp,
+                                      { ...ta, startFrame: k.startFrame },
+                                      f,
+                                      frames,
+                                      markersSorted.length ? sectionAt(f) : undefined,
+                                    ),
+                                    0,
+                                  )
+                              : (f) => seek(f)
+                          }
+                          onMenu={(f, e) => laneMenu(l, e, f, k)}
+                          onDrag={
+                            l.editable && ta && moving === k.id
+                              ? (a0, b0, done) => {
+                                  const d = Math.round(b0 - a0);
+                                  if (!done) return setMoveD(d);
+                                  setMoveD(0);
+                                  if (Math.abs(d) > rate * 0.001) {
+                                    void moveTake(t, k, k.startFrame + d);
+                                    setStatus(
+                                      tr(
+                                        "Prise {n} déplacée de {v2} s. 🧲 pour la caler précisément.",
+                                        { n: k.n, v2: (d / rate).toFixed(2) },
+                                      ),
+                                    );
+                                  }
+                                }
+                              : l.editable && ta
+                                ? (a0, b0, done) => {
+                                    const lo = Math.max(0, k.startFrame, Math.min(a0, b0));
+                                    const hi = Math.min(
+                                      frames,
+                                      k.startFrame + ta.data.length,
+                                      Math.max(a0, b0),
+                                    );
+                                    if (!done) return setDrag({ lane: laneKey, a: lo, b: hi });
+                                    setDrag(null);
+                                    if (hi - lo > rate * 0.02)
+                                      saveComp(t, setRange(t.comp, k.id, lo, hi), 0);
+                                  }
+                                : undefined
+                          }
+                        />
+                      </div>
+                    );
+                  })}
               </div>
             </Fragment>
           );
@@ -3109,6 +3221,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                   </a>
                 );
               })}
+            {full.tracks.some((t) => putAway(t).length) && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={withArchives}
+                  onChange={(e) => setWithArchives(e.target.checked)}
+                />
+                {tr("Inclure les archives dans les exports de prises ci-dessous")}
+              </label>
+            )}
             {me.admin && full.tracks.some((t) => !t.mine && t.takes?.length) && (
               <h3>{tr("Prises de tout le monde (admin)")}</h3>
             )}
@@ -3118,8 +3240,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 .map((t) => (
                   <div key={t.id} className="row">
                     <span>
-                      {t.singer.name} · {voiceOf(t)} ({t.takes!.length} {tr("prise")}
-                      {t.takes!.length > 1 ? "s" : ""})
+                      {t.singer.name} · {voiceOf(t)} ({exported(t)} {tr("prise")}
+                      {exported(t) > 1 ? "s" : ""})
                     </span>
                     <button
                       className="btn small"
@@ -3130,12 +3252,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                     </button>
                     <a
                       className="btn small"
-                      href={`/api/tracks/${t.id}/export?format=logic`}
+                      href={`/api/tracks/${t.id}/export?format=logic${withArchives ? "&archives=1" : ""}`}
                       download
                     >
                       {tr("projet Logic")}
                     </a>
-                    <a className="btn small" href={`/api/tracks/${t.id}/export`} download>
+                    <a
+                      className="btn small"
+                      href={`/api/tracks/${t.id}/export${withArchives ? "?archives=1" : ""}`}
+                      download
+                    >
                       {tr("ses prises + guides (zip)")}
                     </a>
                   </div>
@@ -3153,13 +3279,17 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 {t.takes?.length ? (
                   <a
                     className="btn small"
-                    href={`/api/tracks/${t.id}/export?format=logic`}
+                    href={`/api/tracks/${t.id}/export?format=logic${withArchives ? "&archives=1" : ""}`}
                     download
                   >
                     {tr("projet Logic Pro (prises, montage, guides)")}
                   </a>
                 ) : null}
-                <a className="btn small" href={`/api/tracks/${t.id}/export`} download>
+                <a
+                  className="btn small"
+                  href={`/api/tracks/${t.id}/export${withArchives ? "?archives=1" : ""}`}
+                  download
+                >
                   {tr("toutes mes prises + guides (zip de WAV)")}
                 </a>
               </div>
@@ -3191,6 +3321,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           onOk={validate}
         />
       )}
+      {modal?.kind === "tidy" && (
+        <TidyModal
+          takes={shownTakes(modal.track).filter((k) => isDerived(k) && !isUsed(modal.track, k))}
+          onClose={() => setModal(null)}
+          onOk={(ks) => archiveTakes(modal.track, ks, true)}
+        />
+      )}
       {modal?.kind === "confirm" && (
         <Modal title={modal.title} onClose={() => setModal(null)}>
           <p>{modal.text}</p>
@@ -3215,6 +3352,48 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Picks which takes made from others go to the archives. */
+function TidyModal(p: { takes: Take[]; onClose: () => void; onOk: (ks: Take[]) => Promise<void> }) {
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const picked = p.takes.filter((k) => !off[k.id]);
+  return (
+    <Modal title={tr("Archiver des prises de montage")} onClose={p.onClose}>
+      <p>
+        {tr(
+          "Les prises corrigées ou copiées que ton montage n'utilise pas. Elles passent sous « Archives » : rien n'est supprimé, et ce qu'on entend ne change pas.",
+        )}
+      </p>
+      {p.takes.map((k) => (
+        <label key={k.id} className="check">
+          <input
+            type="checkbox"
+            checked={!off[k.id]}
+            onChange={(e) => setOff({ ...off, [k.id]: !e.target.checked })}
+          />
+          {tr("Prise {n}{v2}", { n: k.n, v2: k.label ? ` · ${k.label}` : "" })}
+        </label>
+      ))}
+      <div className="row">
+        <button
+          className="btn accent"
+          disabled={busy || !picked.length}
+          onClick={async () => {
+            setBusy(true);
+            await p.onOk(picked);
+            p.onClose();
+          }}
+        >
+          {tr("Archiver ({n})", { n: picked.length })}
+        </button>
+        <button className="btn" onClick={p.onClose}>
+          {tr("Annuler")}
+        </button>
+      </div>
+    </Modal>
   );
 }
 

@@ -72,6 +72,8 @@ export interface Take {
   addedBy: string | null;
   /** the take it was made from (a corrected bounce of that take) */
   parent: string | null;
+  /** put away: folded under "Archives" and left out of the exports, unless the comp uses it */
+  archived: boolean;
   url: string;
 }
 export interface Version {
@@ -225,7 +227,7 @@ export const api = {
   patchTrack: (id: string, b: { comp?: Comp; piste?: string }) =>
     call<{ track: Track }>("PATCH", `/api/tracks/${id}`, b),
   deleteTrack: (id: string) => call("DELETE", `/api/tracks/${id}`),
-  patchTake: (id: string, b: { startFrame?: number; label?: string }) =>
+  patchTake: (id: string, b: { startFrame?: number; label?: string; archived?: boolean }) =>
     call<{ take: Take }>("PATCH", `/api/takes/${id}`, b),
   deleteTake: (id: string) => call("DELETE", `/api/takes/${id}`),
   revokeVersion: (id: string) => call<{ track: Track }>("DELETE", `/api/versions/${id}`),
