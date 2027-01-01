@@ -743,7 +743,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const updateTrack = (id: string, fn: (t: Track) => Track) =>
     setFull((f) => (f ? { ...f, tracks: f.tracks.map((t) => (t.id === id ? fn(t) : t)) } : f));
   const saveComp = (t: Track, comp: Comp, delay = 400) => {
-    const c = { ...comp, segments: normalize(comp.segments) };
+    // whole frames, as the server stores them: a drag gives fractions, and renderComp reads and
+    // writes its samples by frame number (a fractional start renders silence)
+    const segments = normalize(
+      comp.segments.map((s) => ({ ...s, start: Math.round(s.start), end: Math.round(s.end) })),
+    );
+    const c = { ...comp, segments };
     updateTrack(t.id, (x) => ({ ...x, comp: c, updatedAt: Date.now() }));
     clearTimeout(patchTimers.current.get(t.id));
     patchTimers.current.set(
